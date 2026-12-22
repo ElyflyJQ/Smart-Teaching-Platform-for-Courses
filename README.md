@@ -12,7 +12,7 @@
 - 四个成员、九个业务模块的 Java 包结构、控制器占位、Service 接口和逐文件作用说明；
 - Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router 的可运行前端外壳；
 - 九个模块的占位入口、项目总览、登录预览页、统一侧边导航；
-- Flyway 基线、`.env.example`、构建/启动脚本、GitHub Actions CI 和协作文档。
+- Flyway 基线及 A 模块建表迁移、`.env.example`、构建/启动脚本、GitHub Actions CI 和协作文档。
 
 **尚未实现：** 真实登录注册、JWT 校验、角色权限、任何业务 CRUD、文件上传、AI 模型调用、代码评测执行。所有业务占位接口返回 HTTP `501`，占位页面明确显示“仅外壳 · 待实现”。
 
@@ -34,7 +34,8 @@ course-platform/
 │     │  ├─ application.yml              # 公共配置，默认端口 8081
 │     │  ├─ application-shell.yml        # 不连接数据库的预览模式
 │     │  ├─ application-local.yml        # 本机 MySQL + Flyway 模式
-│     │  └─ db/migration/V1__baseline.sql
+│     │  ├─ db/migration/V1__baseline.sql
+│     │  └─ db/migration/V20261222133000__a_user_and_class.sql   # A：用户/班级/成员关系
 │     └─ test/.../PlatformApplicationTests.java
 ├─ frontend/                             # Vue 3 + TypeScript
 │  ├─ package.json / package-lock.json
@@ -63,7 +64,7 @@ course-platform/
 
 ## 3. 先用一分钟看到外壳
 
-环境要求：JDK 17、Maven Wrapper（无需另装 Maven）、Node.js ≥ 20.19 与 npm；完整联调另需 MySQL 8。当前机器已验证：JDK 17.0.12、Maven 3.9.12、Node 24.12.0、npm 11.6.2、MySQL 8.0.44。
+环境要求：JDK 17、Maven Wrapper（无需另装 Maven）、Node.js ≥ 20.19 与 npm；完整联调另需 MySQL（支持 5.7.44 及以上，兼容 8.0）。当前机器已验证：JDK 17.0.12、Maven 3.9.12、Node 24.12.0、npm 11.6.2；本机 MySQL 8.0.44，项目迁移在远端 MySQL 5.7.44 上也已通过 Flyway 验证。
 
 ### 从 GitHub 首次拉取：一条命令构建并启动
 
@@ -145,7 +146,7 @@ CREATE USER 'course_app'@'localhost' IDENTIFIED BY '替换成你的强密码';
 GRANT ALL PRIVILEGES ON course_platform.* TO 'course_app'@'localhost';
 ```
 
-把同一密码写入本机 `.env` 的 `DB_PASSWORD`。`.env.example` 中 `SPRING_PROFILES_ACTIVE=local` 时才会连接 MySQL、执行 Flyway；当前 `V1__baseline.sql` 只建立版本基线，没有业务表。
+把同一密码写入本机 `.env` 的 `DB_PASSWORD`。`.env.example` 中 `SPRING_PROFILES_ACTIVE=local` 时才会连接 MySQL、执行 Flyway。当前迁移包含 `V1__baseline.sql` 版本起点和 `V20261222133000__a_user_and_class.sql`：后者只创建 A 模块的 `sys_user / school_class / class_student` 三张空表及外键，其他业务表由 B、C、D 后续添加；认证与业务功能仍待实现。
 
 启动后访问 <http://localhost:8081>（hash 路由，如 `/#/dashboard`）。AI 助教是唯一依赖公网/模型密钥的部分，其他模块不依赖外部模型。
 
@@ -165,6 +166,7 @@ GRANT ALL PRIVILEGES ON course_platform.* TO 'course_app'@'localhost';
 - **后端：** 91 个主体 Java 源文件 + 1 个测试类可编译；`mvn test` 通过 3 个冒烟测试；`mvn package` 生成可执行 jar；
 - **前端：** `vue-tsc --noEmit` 类型检查通过，`vite build` 生成 `dist`；
 - **整合：** frontend/dist 共 24 个文件被复制进 jar；实际启动后 `/` 返回外壳 HTML，Swagger、健康检查、公共探测接口均正常，业务占位接口按设计返回 501；
+- **数据库：** A 模块迁移已在远端 MySQL 5.7.44 的 `course_platform` 库中由 `local` profile + Flyway 成功应用；三张 A 业务表均为空，Flyway 历史记录两份迁移均为成功；
 - **默认端口：** 8081（本机 8080 已被占用）；Vite 开发端口 5173。
 
 ## 7. 协作底线

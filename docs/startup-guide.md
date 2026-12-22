@@ -179,7 +179,7 @@ $env:SERVER_PORT = '8082'
 
 ## 8. 后续进入完整业务开发后的启动方式
 
-当前 `local` 配置已经准备好，但数据库只有 `V1__baseline.sql` 版本起点，**没有业务表，也没有可用的真实登录或业务功能**。本阶段仍应使用 `-Shell` 查看外壳。
+当前 `local` 配置已经准备好。迁移目前包含 `V1__baseline.sql` 版本起点和 A 的 `V20261222133000__a_user_and_class.sql`；后者只创建 `sys_user / school_class / class_student` 三张空表及外键。**没有可用的真实登录或业务功能，B、C、D 的业务表也尚未创建。** 仅查看外壳时仍建议使用 `-Shell`。
 
 当成员开始落表并实现业务后，本机完整模式预计为：
 
@@ -190,7 +190,7 @@ notepad .env          # 填本机 DB_USERNAME、DB_PASSWORD、JWT_SECRET、AI Ke
 .\scripts\start.cmd -Build
 ```
 
-此模式需要本机 MySQL 8；`.env` 只留在本机且已被 `.gitignore` 忽略。应用以 `local` profile 启动时由 Flyway 自动执行仓库中的迁移脚本。不要把 `.env`、密钥或本机数据库文件上传 GitHub。
+此模式需要可访问的 MySQL（已验证 5.7.44，兼容 8.0）；`.env` 只留在本机且已被 `.gitignore` 忽略。应用以 `local` profile 启动时由 Flyway 自动执行仓库中的迁移脚本。不要把 `.env`、密钥或本机数据库文件上传 GitHub。
 
 ## 9. 上传仓库的人最后检查一遍
 

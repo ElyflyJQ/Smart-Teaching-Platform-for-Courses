@@ -18,7 +18,7 @@ Spring Boot 3 可执行 jar
        └─ CodeRunner ────────► 本地受限子进程（运行学生代码）
   │
   ▼
-本机 MySQL 8（localhost:3306）
+MySQL（本机演示 8.0；迁移同时兼容 5.7.44）
 ```
 
 开发时 Vite 在 5173 提供热更新并把 `/api`、`/actuator` 代理到 8081；最终 Vue 构建产物放进 Spring Boot 的 `classpath:/static/`，由 Maven 打进一个 jar。首期不引入 Docker、微服务、Redis、消息队列、Nginx、Neo4j。
@@ -60,7 +60,7 @@ Spring Boot 3 可执行 jar
 | D | experiment | `experiment`、`experiment_test_case`、`experiment_submission` | → course、user、judge |
 | D | judge | `judge_task` | 被 experiment 调用；不直接依赖页面业务 |
 
-表名与字段是设计建议，不是已建表结构；当前迁移仅有 `V1__baseline.sql`。负责人必须在确认验收清单后新增自己的时间戳迁移脚本。
+表名与字段是设计建议。当前已落地的迁移为 `V1__baseline.sql` 与 `V20261222133000__a_user_and_class.sql`：后者实际创建了 A 的 `sys_user / school_class / class_student` 三张空表。B、C、D 的表仍待各自负责人确认后以新时间戳脚本添加。
 
 ## 4. 关键机制
 
@@ -106,4 +106,3 @@ Spring Security + JWT，固定角色 `ADMIN / TEACHER / STUDENT`，密码用 BCr
 | `local` | 实际业务开发与本机演示 | 读取 `DB_URL/DB_USERNAME/DB_PASSWORD`，启用 Flyway 与 MyBatis-Plus |
 
 `pom.xml` 的 `maven-resources-plugin` 在 `process-resources` 阶段将 `../frontend/dist` 复制到 jar 的 `static/`。如果前端未构建，后端仍可独立编译，仅没有前端页面。最终单机运行链：`build.ps1` → `backend/target/course-platform.jar` → `java -jar` → Spring Boot 监听 8081 + 本机 MySQL。Node 只在构建前端时需要，已有 jar 的运行不依赖 Node。
-

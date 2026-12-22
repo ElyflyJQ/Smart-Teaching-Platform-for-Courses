@@ -116,7 +116,7 @@ cd ..
 | 各模块 mapper/entity/dto 的 `package-info.java` 占位 | `module/**` | 模块出表结构后删/保留说明并添加真实类 |
 | 前端 `*ShellView.vue` 与路由 | `frontend/src/views`、`router/index.ts` | 对应负责人以真实页面替换 |
 | `stores/auth.ts` 的预览角色、无 token | `frontend/src/stores/auth.ts` | A 实现真实认证态时替换 |
-| `V1__baseline.sql` 只有版本起点 | `resources/db/migration` | 各负责人按时间戳添加真实迁移 |
+| `V1__baseline.sql` 只有版本起点；A 已新增 `V20261222133000__a_user_and_class.sql` 建三张空表 | `resources/db/migration` | B、C、D 各自按时间戳添加真实迁移；A 的表结构后续变更只能新建脚本 |
 | 模型/评测配置无真实密钥、无实现 | `.env.example`、`LlmClient`、`CodeRunner` | B、D 在各自模块实现时读取；.env 不入库 |
 
 ## 7. 编码前的口径确认
