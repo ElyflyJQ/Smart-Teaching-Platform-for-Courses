@@ -1,0 +1,57 @@
+/*
+ * 全局样式与设计变量。
+ * 作用：统一页面字体、背景、颜色和基础盒模型；各组件细节写在各自 <style scoped> 中。
+ */
+:root {
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  color: #203241;
+  background: #eef4f8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --navy: #173b57;
+  --deep-navy: #102b40;
+  --blue: #176b91;
+  --teal: #1b8791;
+  --ink: #203241;
+  --muted: #647789;
+  --line: #d6e1ea;
+  --pale: #eef6fb;
+  --warm: #c68520;
+  --el-color-primary: #176b91;
+  --el-color-warning: #c68520;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 86% 10%, rgba(45, 143, 165, 0.12), transparent 34rem),
+    #eef4f8;
+  line-height: 1.65;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+}
+
+::selection {
+  color: #ffffff;
+  background: #176b91;
+}
+

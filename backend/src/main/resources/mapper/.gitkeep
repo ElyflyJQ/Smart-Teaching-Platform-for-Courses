@@ -1,0 +1,1 @@
+# 此目录用于后续 MyBatis XML（如确实需要）；简单 CRUD 优先继承 BaseMapper。
