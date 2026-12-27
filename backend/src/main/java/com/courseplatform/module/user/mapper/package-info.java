@@ -1,9 +1,8 @@
 /**
- * 用户与认证模块的 mapper 分层。
+ * 用户持久层（成员 A）。
  *
- * <p>成员 A 的 MyBatis-Plus Mapper 接口预留位置。
- *
- * <p>作用：只访问本模块拥有的表；后续接口继承 BaseMapper&lt;Entity&gt; 并标记 @Mapper，
- * 复杂查询可写 XML。禁止在这里查询或修改其他业务模块的表。</p></p>
+ * <p>UserMapper 继承 MyBatis-Plus BaseMapper&lt;SysUser&gt;，仅访问 sys_user。
+ * 复杂业务校验、BCrypt、事务均在 UserServiceImpl，不放在 Mapper。</p>
  */
 package com.courseplatform.module.user.mapper;
+

@@ -1,10 +1,17 @@
 <!--
-  作用：项目外壳总览页。
-  展示技术路线、九项模块状态和四位负责人；不请求后端，不包含任何业务数据。
+  作用：登录后的工作台。
+  展示项目进度与角色可见模块；A 的用户/个人中心、班级管理已标记为真实可用，其余仍为外壳。
 -->
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { moduleCatalog } from '@/config/moduleCatalog'
+import { roleLabels, useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const visibleModules = computed(() =>
+  moduleCatalog.filter((item) => !item.allowedRoles || item.allowedRoles.includes(auth.role)),
+)
 </script>
 
 <template>
@@ -12,10 +19,10 @@ import { moduleCatalog } from '@/config/moduleCatalog'
     <article class="hero">
       <div class="hero-copy">
         <p class="eyebrow">ONE REPOSITORY · FOUR OWNERS · ONE MACHINE</p>
-        <h2>骨架已就位，<br />业务留给每个负责人。</h2>
+        <h2>账号与班级，<br />已经从外壳走到真实业务。</h2>
         <p class="hero-text">
-          当前仓库只提供公共技术底座、模块边界与占位页面。九项业务全部待实现，
-          每条业务线都由一位成员从 Vue 页面一直做到 MySQL 与联调。
+          {{ auth.displayName }}，欢迎回来。当前身份：{{ roleLabels[auth.role] }}。
+          A 线已完成 JWT 认证、个人中心与班级学生管理；其余业务模块仍由 B、C、D 继续实现。
         </p>
       </div>
       <div class="hero-art" aria-hidden="true">
@@ -30,31 +37,31 @@ import { moduleCatalog } from '@/config/moduleCatalog'
     </article>
 
     <div class="facts">
-      <div class="fact"><strong>09</strong><span>业务模块<br />均为占位外壳</span></div>
+      <div class="fact"><strong>09</strong><span>业务功能方向<br />同一课程平台</span></div>
       <div class="fact"><strong>04</strong><span>纵向负责人<br />全栈交付</span></div>
-      <div class="fact"><strong>01</strong><span>可执行 jar<br />最终单机运行</span></div>
-      <div class="fact accent"><strong>0</strong><span>已实现业务接口<br />骨架阶段</span></div>
+      <div class="fact accent"><strong>02</strong><span>A 线已落地<br />个人中心 · 班级管理</span></div>
+      <div class="fact"><strong>07</strong><span>其他业务外壳<br />由 B/C/D 继续实现</span></div>
     </div>
 
     <div class="section-heading">
       <div>
         <p class="eyebrow">MODULE MAP</p>
-        <h2>九项功能外壳</h2>
+        <h2>九项功能进度</h2>
       </div>
-      <span class="hint">点击卡片查看各自范围</span>
+      <span class="hint">已登录角色：{{ roleLabels[auth.role] }} · 可用模块可直接进入</span>
     </div>
 
     <div class="module-grid">
-      <RouterLink v-for="item in moduleCatalog" :key="item.key" :to="item.path" class="module-card">
+      <RouterLink v-for="item in visibleModules" :key="item.key" :to="item.path" class="module-card" :class="{ ready: item.status === 'ready' }">
         <div class="card-top">
           <span class="owner-badge">成员 {{ item.owner }}</span>
-          <span class="state">SHELL</span>
+          <span class="state" :class="{ ready: item.status === 'ready' }">{{ item.status === 'ready' ? 'READY' : 'SHELL' }}</span>
         </div>
         <h3>{{ item.title }}</h3>
         <p>{{ item.summary }}</p>
         <div class="card-foot">
           <span>{{ item.ownerLabel.split(' · ')[1] }}</span>
-          <span class="arrow">查看模块 →</span>
+          <span class="arrow">{{ item.status === 'ready' ? '进入可用模块 →' : '查看外壳 →' }}</span>
         </div>
       </RouterLink>
     </div>
@@ -291,6 +298,16 @@ import { moduleCatalog } from '@/config/moduleCatalog'
   color: #9caab6;
 }
 
+.state.ready {
+  color: #187f72;
+  font-weight: 800;
+}
+
+.module-card.ready {
+  border-color: #8fcbd1;
+  background: linear-gradient(145deg, #ffffff, #f2fbfb);
+}
+
 .module-card h3 {
   margin: 12px 0 5px;
   font-size: 17px;
@@ -370,4 +387,3 @@ import { moduleCatalog } from '@/config/moduleCatalog'
   }
 }
 </style>
-

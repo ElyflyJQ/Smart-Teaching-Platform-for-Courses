@@ -3,15 +3,19 @@
  *
  * 作用：
  * 1. 作为侧边导航、仪表盘卡片和占位页的统一元数据来源；
- * 2. 仅描述分工与待实现范围，不包含任何业务数据或真实接口调用；
- * 3. 后续页面正式实现后保留标题/负责人，删除占位页即可，不影响导航约定。
+ * 2. status=ready 表示 A 线已接入真实业务，shell 表示仍为待实现外壳；
+ * 3. allowedRoles 用于隐藏当前角色没有权限的导航入口（后端仍会独立校验）。
  */
+import type { Role } from '@/api/auth'
+
 export interface ModuleCard {
   key: string
   title: string
   owner: 'A' | 'B' | 'C' | 'D'
   ownerLabel: string
   path: string
+  status: 'ready' | 'shell'
+  allowedRoles?: Role[]
   summary: string
   scope: string[]
 }
@@ -19,15 +23,17 @@ export interface ModuleCard {
 export const moduleCatalog: ModuleCard[] = [
   {
     key: 'user',
-    title: '用户与认证',
+    title: '个人中心',
     owner: 'A',
     ownerLabel: 'A · 平台与班级',
     path: '/modules/user',
-    summary: '教师/学生登录、教师注册、个人信息与账号管理。',
+    status: 'ready',
+    allowedRoles: ['ADMIN', 'TEACHER', 'STUDENT'],
+    summary: '真实的 JWT 登录态、查看与修改个人资料、修改密码。',
     scope: [
-      '教师/学生登录、教师注册、个人信息、修改密码',
-      '教师导入班级名单时批量建立学生账号',
-      'ADMIN / TEACHER / STUDENT 三种角色的权限外壳',
+      '查看当前登录账号与角色资料',
+      '修改本人真实姓名、邮箱、手机号',
+      '验证原密码后修改登录密码',
     ],
   },
   {
@@ -36,6 +42,8 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'A',
     ownerLabel: 'A · 平台与班级',
     path: '/modules/schoolclass',
+    status: 'ready',
+    allowedRoles: ['TEACHER', 'ADMIN'],
     summary: '按年级/专业维护班级、学生名单及班级与课程关联。',
     scope: [
       '班级列表按年级、班级分组展示',
@@ -49,6 +57,7 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'B',
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/course',
+    status: 'shell',
     summary: '维护课程信息、富文本介绍、课程状态与关联班级。',
     scope: [
       '课程列表搜索、删除、课程状态管理',
@@ -62,6 +71,7 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'B',
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/assignment',
+    status: 'shell',
     summary: '教师发布与批改作业，学生提交作业并查看反馈。',
     scope: [
       '作业列表按课程、班级、提交状态筛选',
@@ -75,6 +85,7 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'B',
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/ai',
+    status: 'shell',
     summary: '会话、历史与菜单，根据作业题目生成 AI 解析。',
     scope: [
       'AI 会话页、会话历史、会话菜单',
@@ -88,6 +99,7 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'C',
     ownerLabel: 'C · 测评',
     path: '/modules/question',
+    status: 'shell',
     summary: '按课程、题型、题库组织题目并支持批量操作。',
     scope: [
       '题型列表、题库列表',
@@ -101,6 +113,7 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'C',
     ownerLabel: 'C · 测评',
     path: '/modules/exam',
+    status: 'shell',
     summary: '创建考试并关联班级与题库，展示详情和结果分析。',
     scope: [
       '按课程、状态筛选考试列表',
@@ -114,6 +127,7 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'D',
     ownerLabel: 'D · 图谱与实验',
     path: '/modules/knowledge',
+    status: 'shell',
     summary: '按章维护知识点，并在作业、题目、实验中建立关联。',
     scope: [
       '按章显示知识点、章节/知识点编辑、详情和搜索',
@@ -127,6 +141,7 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'D',
     ownerLabel: 'D · 图谱与实验',
     path: '/modules/experiment',
+    status: 'shell',
     summary: '实验创建、学生代码输入、本地执行与评测结果展示。',
     scope: [
       '实验列表、创建、详情',
@@ -140,4 +155,3 @@ export const moduleCatalog: ModuleCard[] = [
 export function findModule(key: string): ModuleCard | undefined {
   return moduleCatalog.find((item) => item.key === key)
 }
-

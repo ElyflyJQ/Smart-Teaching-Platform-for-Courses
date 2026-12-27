@@ -1,14 +1,20 @@
 /**
- * 前端登录态外壳（Pinia）。
+ * 真实登录态（Pinia，成员 A）。
  *
- * 作用：仅保存界面预览用的角色和显示名，方便查看不同角色的菜单外壳。
- * 这不是认证实现：token 始终为空，不写入密码，也不能作为访问后端资源的凭证。
- * 正式登录、JWT 持久化、过期退出和动态权限由成员 A 在用户模块中替换。
+ * 作用：保存 JWT 与用户安全资料并同步 localStorage；刷新页面后可恢复。
+ * 只保存后端返回的 token 和 UserProfile，不保存密码。权限按钮隐藏仅是体验优化，
+ * 真正的身份认证和角色授权由后端 Spring Security 完成。
  */
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-
-export type Role = 'ADMIN' | 'TEACHER' | 'STUDENT'
+import type { LoginResponse, Role, UserProfile } from '@/api/auth'
+import {
+  clearSession as clearStoredSession,
+  readToken,
+  readUser,
+  saveSession as saveStoredSession,
+  saveUser as saveStoredUser,
+} from '@/utils/session'
 
 export const roleLabels: Record<Role, string> = {
   ADMIN: '管理员',
@@ -17,27 +23,38 @@ export const roleLabels: Record<Role, string> = {
 }
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref<string | null>(null)
-  const role = ref<Role>('STUDENT')
-  const displayName = ref('外壳预览访客')
-  const isPreview = ref(true)
-  const roleLabel = computed(() => roleLabels[role.value])
+  const token = ref<string | null>(readToken())
+  const user = ref<UserProfile | null>(readUser())
 
-  /** 进入不调用后端的外壳预览；正式认证完成后应删除或替换。 */
-  function enterPreview(selectedRole: Role = 'STUDENT') {
-    token.value = null
-    role.value = selectedRole
-    displayName.value = `${roleLabels[selectedRole]} · 外壳预览`
-    isPreview.value = true
+  const isAuthenticated = computed(() => Boolean(token.value && user.value))
+  const role = computed<Role>(() => user.value?.role ?? 'STUDENT')
+  const roleLabel = computed(() => roleLabels[role.value])
+  const displayName = computed(() => user.value?.realName || user.value?.username || '未登录')
+
+  /** 登录成功后写入 JWT 与用户资料。 */
+  function setSession(loginResponse: LoginResponse) {
+    token.value = loginResponse.token
+    user.value = loginResponse.user
+    saveStoredSession(loginResponse.token, loginResponse.user)
   }
 
-  /** 退出外壳预览，清空内存中的界面状态。 */
+  /** 个人资料更新后同步内存与 localStorage。 */
+  function updateUser(profile: UserProfile) {
+    user.value = profile
+    saveStoredUser(profile)
+  }
+
+  /** 主动退出或改密后清理全部本地登录态。 */
   function logout() {
     token.value = null
-    displayName.value = '外壳预览访客'
-    isPreview.value = true
+    user.value = null
+    clearStoredSession()
   }
 
-  return { token, role, displayName, isPreview, roleLabel, enterPreview, logout }
-})
+  /** 界面层角色判断辅助；不能替代后端权限校验。 */
+  function hasRole(...roles: Role[]): boolean {
+    return Boolean(user.value && roles.includes(user.value.role))
+  }
 
+  return { token, user, isAuthenticated, role, roleLabel, displayName, setSession, updateUser, logout, hasRole }
+})

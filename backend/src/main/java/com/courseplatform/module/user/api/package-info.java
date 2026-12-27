@@ -1,9 +1,8 @@
 /**
- * 用户与认证模块的 api 分层。
+ * user 模块对外只读/受控账号端口（成员 A）。
  *
- * <p>成员 A 对外暴露的只读查询端口预留位置。
- *
- * <p>作用：其他模块需要本模块数据时，只依赖此包的接口与只读 DTO；
- * 具体实现留在 service 层。禁止其他模块直接注入 Mapper 或查询本模块表。</p></p>
+ * <p>包含 UserAccountFacade、TeacherOption、UserAccountInfo、CreatedStudentAccount。
+ * schoolclass 模块通过该包查找教师、按学号查学生、创建学生账号，不直接注入 UserMapper。</p>
  */
 package com.courseplatform.module.user.api;
+

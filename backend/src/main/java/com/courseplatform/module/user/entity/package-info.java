@@ -1,9 +1,7 @@
 /**
- * 用户与认证模块的 entity 分层。
+ * 用户持久化实体（成员 A）。
  *
- * <p>成员 A 的数据库实体类预留位置。
- *
- * <p>作用：与 Flyway 创建的本模块表一一对应。表结构确认后再补字段、主键与逻辑删除标注；
- * 当前不提前固化字段。Entity 只在后端内部使用，不直接作为 API 返回对象。</p></p>
+ * <p>SysUser 对应 sys_user：管理员/教师/学生共用账号表，role 区分角色，passwordHash 仅服务端使用。</p>
  */
 package com.courseplatform.module.user.entity;
+

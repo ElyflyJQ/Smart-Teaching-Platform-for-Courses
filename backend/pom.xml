@@ -18,7 +18,7 @@
 
     <groupId>com.courseplatform</groupId>
     <artifactId>course-platform</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.2.0-SNAPSHOT</version>
     <name>course-platform</name>
     <description>课程智慧教学平台 - 四人小组模块化单体后端外壳</description>
 

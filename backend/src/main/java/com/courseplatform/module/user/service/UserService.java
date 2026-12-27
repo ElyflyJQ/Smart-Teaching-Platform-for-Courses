@@ -1,17 +1,38 @@
 package com.courseplatform.module.user.service;
 
+import com.courseplatform.module.user.dto.ChangePasswordRequest;
+import com.courseplatform.module.user.dto.LoginRequest;
+import com.courseplatform.module.user.dto.LoginResponse;
+import com.courseplatform.module.user.dto.TeacherRegisterRequest;
+import com.courseplatform.module.user.dto.UpdateProfileRequest;
+import com.courseplatform.module.user.dto.UserProfileResponse;
+import com.courseplatform.module.user.api.TeacherOption;
+
+import java.util.List;
+
 /**
- * 用户与认证业务服务外壳（成员 A 负责）。
+ * 用户与认证业务服务（成员 A）。
  *
- * <p>作用：定义 Controller 与 Mapper 之间的业务边界。当前仅保留接口和职责说明，
- * 不含任何实现；进入开发后新增 UserServiceImpl（或按需拆分多个应用服务）。</p>
- *
- * <p>本模块范围：教师/学生登录、教师注册、个人信息、修改密码及批量建立学生账号。</p>
- *
- * <p>实现要求：事务边界放在 service；校验数据归属和角色；跨模块只调用对方 api 包；
- * 抛出 BusinessException 表达可预期错误。</p>
+ * <p>包含教师注册、登录、资料维护、修改密码以及教师查询。
+ * 实现类为 UserServiceImpl，负责密码哈希、JWT 签发、账号状态校验和事务。</p>
  */
 public interface UserService {
-    // TODO(A): 需求确认后在此声明业务方法，并新增实现类。
-    // TODO(A): 方法签名、DTO 字段和状态枚举必须与该模块验收清单一致。
+
+    /** 教师自助注册，角色固定为 TEACHER，返回安全资料。 */
+    UserProfileResponse registerTeacher(TeacherRegisterRequest request);
+
+    /** 校验用户名、密码、账号状态并签发 JWT。 */
+    LoginResponse login(LoginRequest request);
+
+    /** 查询当前登录用户资料。 */
+    UserProfileResponse getProfile(Long userId);
+
+    /** 修改当前用户本人可修改的资料字段。 */
+    UserProfileResponse updateProfile(Long userId, UpdateProfileRequest request);
+
+    /** 校验旧密码后更新密码哈希。 */
+    void changePassword(Long userId, ChangePasswordRequest request);
+
+    /** 供创建班级页面选择班主任的教师选项。 */
+    List<TeacherOption> listTeachers();
 }

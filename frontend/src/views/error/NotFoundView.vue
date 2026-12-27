@@ -7,7 +7,7 @@ import { RouterLink } from 'vue-router'
   <main class="not-found">
     <p class="code">404</p>
     <h1>这个页面不在外壳里</h1>
-    <p>请从项目总览进入已有模块，或回到登录预览页。</p>
+    <p>请从工作台进入已有模块，或回到登录页。</p>
     <RouterLink to="/dashboard">返回项目外壳总览</RouterLink>
   </main>
 </template>

@@ -1,102 +1,127 @@
-# 课程智慧教学平台 · 项目骨架
+# 课程智慧教学平台
 
-> **状态：`v0.1.0-scaffold`（仅外壳，业务尚未实现）**
+> **当前版本：`v0.2.0-A` —— A 线（用户认证、个人中心、班级与学生管理）已接入真实业务；B、C、D 模块仍为外壳。**
 >
-> 这是四人小组的统一 GitHub 仓库骨架。目标：四人在同一工程内按业务域纵向开发，最终由一名成员拉取 `main`，在**一台电脑**上用**一个可执行 jar + 本机 MySQL**运行完整系统。
+> 四人小组的统一 GitHub 仓库：在同一 Spring Boot 模块化单体中纵向负责，最终由一名成员拉取 `main`，在一台电脑上用 **一个可执行 jar + MySQL** 运行完整系统。
 
-## 1. 当前已经有什么
+## 1. 现在能用的功能
 
-- Java 17 / Spring Boot 3 / Maven Wrapper 的可启动后端外壳；
-- MyBatis-Plus、MySQL 驱动、Flyway、Spring Security、Springdoc、JWT 依赖与基础配置；
-- 统一返回 `ApiResponse`、分页结构、错误码、业务异常与全局异常处理；
-- 四个成员、九个业务模块的 Java 包结构、控制器占位、Service 接口和逐文件作用说明；
-- Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router 的可运行前端外壳；
-- 九个模块的占位入口、项目总览、登录预览页、统一侧边导航；
-- Flyway 基线及 A 模块建表迁移、`.env.example`、构建/启动脚本、GitHub Actions CI 和协作文档。
+### A｜平台基础、用户与认证（已完成本地实现）
 
-**尚未实现：** 真实登录注册、JWT 校验、角色权限、任何业务 CRUD、文件上传、AI 模型调用、代码评测执行。所有业务占位接口返回 HTTP `501`，占位页面明确显示“仅外壳 · 待实现”。
+- 教师自助注册；教师、学生、管理员统一登录，JWT 无状态认证，BCrypt 密码哈希；
+- Spring Security 角色权限：`ADMIN / TEACHER / STUDENT`，无令牌 401、越权 403；
+- 个人中心：查看资料、修改姓名/邮箱/手机号、校验旧密码后修改密码；
+- 班级管理：列表按年级/专业分组展示、关键词/年级/专业筛选、创建班级并关联教师；
+- 班级详情与名单：按学号添加已有学生、移除学生（不删除账号）；
+- 批量导入名单：逐行独立事务创建学生账号并加入班级，返回每行成功/失败结果；**新建学生账号默认初始密码统一为 `123456`**，学生首次登录后应尽快修改；
+- 管理员首次启动引导：环境变量配置用户名/密码，仅当数据库无管理员时创建；
+- **管理员用户管理**：分页列表、按用户名/姓名/学号搜索、按角色/状态筛选、查看详情、编辑姓名/邮箱/手机号、启用/停用账号、重置密码为默认密码 `123456`；
+- 账号停用后旧 JWT 立即失效；管理员账号不可被停用，不提供物理删除、角色/学号/用户名修改；
+- 对应 Vue 真实页面：登录、教师注册、工作台、个人中心、班级列表/详情/导入弹窗；路由守卫和 HTTP 层自动附带 JWT。
+
+### 仍然只是外壳的部分
+
+- B：课程管理、作业管理、AI 助教；
+- C：题型和题库管理、考试管理；
+- D：知识图谱、实验与在线评测；
+- 所有图片/附件上传、AI 模型调用、代码评测执行尚未实现；其它模块占位接口仍返回 501。
+
+详细角色功能、接口和验证记录见 **[A 模块使用与实现说明](docs/a-module-guide.md)**。
 
 ## 2. 目录导航
 
 ```text
 course-platform/
 ├─ backend/                              # Spring Boot 3 模块化单体（Java 17）
-│  ├─ pom.xml                            # 依赖、版本、打包配置；自动嵌入前端 dist
-│  ├─ mvnw / mvnw.cmd / .mvn/wrapper/    # Maven Wrapper，固定 Maven 3.9.12
+│  ├─ pom.xml                            # 依赖、打包；自动嵌入 frontend/dist
+│  ├─ mvnw / mvnw.cmd / .mvn/wrapper/    # Maven Wrapper 3.9.12
 │  └─ src/
 │     ├─ main/java/com/courseplatform/
 │     │  ├─ PlatformApplication.java     # 启动类，默认 shell profile
-│     │  ├─ common/                      # 统一返回、分页、错误码、异常处理、探测接口
-│     │  ├─ config/                      # OpenAPI、MyBatis-Plus 分页、评测线程池
-│     │  ├─ security/                    # Security 外壳、JWT 占位类
-│     │  └─ module/                      # 九个业务模块，按 A/B/C/D 归属
+│     │  ├─ common/                      # ApiResponse、分页、错误码、统一异常、ping
+│     │  ├─ config/                      # OpenAPI、MyBatis-Plus 分页、judgeExecutor
+│     │  ├─ security/                    # JWT provider、认证过滤器、Spring Security 配置、账号状态回查
+│     │  └─ module/
+│     │     ├─ user/                     # A：已实现账号/认证/个人资料
+│     │     ├─ schoolclass/              # A：已实现班级/名单/批量导入
+│     │     └─ course/ assignment/ ai/ question/ exam/ knowledge/ experiment/ judge/  # B/C/D 外壳
 │     ├─ main/resources/
-│     │  ├─ application.yml              # 公共配置，默认端口 8081
-│     │  ├─ application-shell.yml        # 不连接数据库的预览模式
-│     │  ├─ application-local.yml        # 本机 MySQL + Flyway 模式
+│     │  ├─ application.yml              # 公共配置 + JWT/初始管理员环境变量映射
+│     │  ├─ application-shell.yml        # 不连接数据库的纯外壳预览
+│     │  ├─ application-local.yml        # MySQL + Flyway 实际业务
 │     │  ├─ db/migration/V1__baseline.sql
-│     │  └─ db/migration/V20261222133000__a_user_and_class.sql   # A：用户/班级/成员关系
-│     └─ test/.../PlatformApplicationTests.java
-├─ frontend/                             # Vue 3 + TypeScript
+│     │  └─ db/migration/V20261222133000__a_user_and_class.sql
+│     └─ test/...                        # shell 冒烟测试 + JWT 工具单元测试
+├─ frontend/
 │  ├─ package.json / package-lock.json
-│  ├─ vite.config.ts                     # @ 别名、5173 开发端口、/api 代理到 8081
+│  ├─ vite.config.ts                     # @ 别名、端口 5173、/api 与 /actuator 代理
 │  └─ src/
-│     ├─ main.ts / App.vue               # 应用入口与根路由出口
-│     ├─ api/http.ts                     # Axios 公共实例；各模块后续增加自己的 api 文件
-│     ├─ components/ModuleShell.vue      # 九个模块共用的占位外壳
-│     ├─ config/moduleCatalog.ts         # 功能、负责人、路径、范围元数据
-│     ├─ layouts/MainLayout.vue          # 侧边菜单 + 顶栏 + 内容区
-│     ├─ router/index.ts                 # hash 路由表与占位页面
-│     ├─ stores/auth.ts                  # 仅界面预览的登录态，不是认证实现
-│     ├─ styles/global.css               # 全局样式变量
-│     └─ views/                          # 各模块独立占位页面，后续由负责人替换
-├─ docs/startup-guide.md                 # 新成员从 GitHub 拉取、构建、启动与排错
-├─ docs/architecture.md                  # 架构、模块边界、数据与关键流程
-├─ docs/development-guide.md             # 成员如何往骨架里写自己的模块
-├─ scripts/build.cmd / build.ps1         # 前端构建 → Maven 打包（.cmd 为 Windows 推荐入口）
-├─ scripts/start.cmd / start.ps1         # 读取 .env 并启动可执行 jar
+│     ├─ api/http.ts                     # Axios、JWT 头、响应解包、401 处理
+│     ├─ api/auth.ts / user.ts / schoolclass.ts / admin.ts
+│     ├─ stores/auth.ts                  # 真实 token 与用户资料，存 localStorage
+│     ├─ utils/session.ts / format.ts
+│     ├─ router/index.ts                 # 登录/角色守卫、A 真实页面 + 其他占位
+│     ├─ layouts/MainLayout.vue          # 按角色显示菜单、当前用户、退出登录
+│     └─ views/
+│        ├─ auth/LoginView.vue / RegisterView.vue
+│        ├─ user/ProfileView.vue
+│        ├─ schoolclass/SchoolClassListView.vue / SchoolClassDetailView.vue
+│        ├─ admin/UserManagementView.vue
+│        └─ 其他模块的 *ShellView.vue
+├─ docs/a-module-guide.md                # A 线交付、接口、运行与验收说明
+├─ docs/startup-guide.md                 # 新成员从 GitHub 拉取、配置、启动与排错
+├─ docs/architecture.md                  # 整体架构与模块边界
+├─ docs/development-guide.md             # 成员开发约定
+├─ scripts/build.cmd / build.ps1         # 前端构建 → Maven 打包
+├─ scripts/start.cmd / start.ps1         # 读取 .env 并启动在线业务
 ├─ .github/workflows/ci.yml              # 后端测试 + 前端类型检查/构建
-├─ .env.example                          # 本机配置模板（复制为 .env 使用）
+├─ .env.example                          # 本机配置模板（复制为 .env，切勿提交）
 └─ .gitignore
 ```
 
-新成员从 GitHub 拉取后的完整启动步骤、验收现象和常见问题，请直接看 **[启动说明](docs/startup-guide.md)**。更完整的技术设计与开发步骤见 [架构说明](docs/architecture.md) 和 [开发指南](docs/development-guide.md)。
+## 3. 运行方式
 
-## 3. 先用一分钟看到外壳
+环境要求：JDK 17、Node.js ≥ 20.19 与 npm、MySQL（5.7.44 与 8.0 均验证过）；首次构建可联网，Maven 由 Wrapper 自动下载。
 
-环境要求：JDK 17、Maven Wrapper（无需另装 Maven）、Node.js ≥ 20.19 与 npm；完整联调另需 MySQL（支持 5.7.44 及以上，兼容 8.0）。当前机器已验证：JDK 17.0.12、Maven 3.9.12、Node 24.12.0、npm 11.6.2；本机 MySQL 8.0.44，项目迁移在远端 MySQL 5.7.44 上也已通过 Flyway 验证。
+### 3.1 真正使用 A 线功能（local profile）
 
-### 从 GitHub 首次拉取：一条命令构建并启动
+1. 准备数据库（已有可访问的 MySQL 库可跳过）：
 
-前提是电脑已装好 JDK 17 与 Node.js/npm，首次构建时可联网。克隆后直接执行：
+```sql
+CREATE DATABASE course_platform
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+2. 在 `course-platform` 根目录复制配置并编辑自己的值：
 
 ```powershell
-git clone <你的仓库地址> course-platform
-cd course-platform
+Copy-Item .env.example .env
+notepad .env
+```
+
+至少填写 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`JWT_SECRET`。`BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` 用于首次无人管理账号时创建初始管理员；不需要管理员可留空。**`.env` 已被忽略，不能提交或写进文档。**
+
+3. 构建并启动：
+
+```powershell
+.\scripts\start.cmd -Build
+```
+
+4. 打开 <http://localhost:8081>。首次使用先点“教师注册”创建教师账号，再登录。学生账号由教师进入班级详情后点击“导入名单并批量建号”生成；管理员使用 `.env` 中配置的初始管理员账号登录，登录后左侧会出现 **管理员控制台 → 用户管理**。
+
+应用以 `local` profile 启动时自动执行 Flyway：`V1__baseline.sql` + `V20261222133000__a_user_and_class.sql`，创建 `sys_user / school_class / class_student`。
+
+### 3.2 只看外壳（shell profile，不连接数据库）
+
+```powershell
 .\scripts\start.cmd -Build -Shell
 ```
 
-`-Build` 会自动完成 `npm ci → npm run build → Maven 测试与打包 → 启动 jar`。首次可能需要几分钟；看到 `Started PlatformApplication` 后，用浏览器打开 <http://localhost:8081>。**更完整的新成员启动说明见 [docs/startup-guide.md](docs/startup-guide.md)**，包括环境检查、后续免构建启动、停止方式与常见错误排查。
+`shell` 不加载数据源、Mapper、A 的控制器/服务，只提供静态页面底板、Swagger 基础文档与其他成员的 501 占位；此时登录/注册接口不可用，不能用于验收 A 线。
 
-### 只看后端外壳（不需要 MySQL）
+### 3.3 前端开发模式
 
-```powershell
-cd course-platform\backend
-.\mvnw.cmd spring-boot:run
-```
-
-不设置 profile 时默认使用 `shell`，不会加载数据源或 Flyway。可访问：
-
-| 地址 | 说明 |
-|---|---|
-| <http://localhost:8081/swagger-ui/index.html> | Swagger 接口文档，九个占位分组 |
-| <http://localhost:8081/api/system/ping> | 公共探测，返回 `code=0`、`status=UP` |
-| <http://localhost:8081/api/assignments/_shell> | 示例占位接口，返回 HTTP 501、`code=50100` |
-| <http://localhost:8081/actuator/health> | 健康检查 |
-
-也可以先执行 `.\mvnw.cmd test`，运行 3 个不依赖 MySQL 的冒烟测试。
-
-### 只看前端外壳
+后端终端（使用 local profile 或配置好 `.env` 后启动）运行在 8081；另开终端：
 
 ```powershell
 cd course-platform\frontend
@@ -104,77 +129,39 @@ npm install
 npm run dev
 ```
 
-打开 <http://localhost:5173>。登录页为预览入口，选择任意角色只影响界面显示，不会登录后端。按 `Ctrl+C` 停止。
+访问 <http://localhost:5173>，Vite 会把 `/api`、`/actuator` 代理到 8081。首次从 GitHub 拉取、免手动安装的完整步骤见 **[启动说明](docs/startup-guide.md)**。
 
-## 4. 最终单机运行方式
+## 4. 分工与归属
 
-### 4.1 构建
+| 成员 | 后端模块 | 前端 views | 状态 |
+|---|---|---|---|
+| **A** | `user`、`schoolclass`、security 基础 | `auth`、`user`、`schoolclass` | **已实现真实业务** |
+| B | `course`、`assignment`、`ai` | 对应 views | 外壳，待实现 |
+| C | `question`、`exam` | 对应 views | 外壳，待实现 |
+| D | `knowledge`、`experiment`、`judge` | 对应 views | 外壳，待实现 |
 
-```powershell
-cd course-platform
-.\scripts\build.cmd
-```
+接口、权限矩阵与 A 线逐项验收清单见 [A 模块说明](docs/a-module-guide.md)。其他成员按 [开发指南](docs/development-guide.md) 使用已就绪的 `UserAccountFacade` 等公共能力，不直接访问 A 的表。
 
-脚本依次执行 `npm ci → npm run build → mvnw clean package`。Maven 会把 `frontend/dist` 复制到 `backend/target/classes/static`，最终产物为：
-
-```text
-backend\target\course-platform.jar
-```
-
-生成物和依赖缓存已被 `.gitignore` 忽略，不提交 GitHub。
-
-### 4.2 启动
+## 5. 测试与验证
 
 ```powershell
-# 无数据库，快速预览外壳（页面 + Swagger + 占位接口）
-.\scripts\start.cmd -Shell
-
-# 本机完整模式：先复制配置模板并填写自己的本机值
-Copy-Item .env.example .env
-notepad .env
-.\scripts\start.cmd
+cd backend
+.\mvnw.cmd test          # 3 个 shell 上下文/HTTP 冒烟 + 4 个 JWT 单元测试
+cd ..\frontend
+npm run type-check
+npm run build
 ```
 
-`start.ps1` 只把 `.env` 读入当前进程，不会改写系统环境变量，也不会打印密钥。若目标是全新电脑且 jar 尚未构建，可先运行 `.\scripts\start.cmd -Build -Shell`。`.cmd` 入口用 `-ExecutionPolicy Bypass` 仅放行本次脚本进程；如果系统允许本地 .ps1，也可以直接运行对应 `.ps1`。
+- 后端：124 个主体 Java 文件、2 个测试类构成当前模块化单体；`mvn test`、`mvn package` 可执行；
+- JWT：签发/解析、篡改拒绝、过期拒绝、弱密钥拒绝均有单元测试；
+- 前端：`vue-tsc --noEmit` 与 Vite 生产构建通过；
+- A 线接口：已在隔离的临时 MySQL 测试库上实际验证 39 项核心 HTTP 检查 + 32 项管理员用户管理专项检查（分页/搜索/筛选、资料编辑、停用后旧 JWT 立即 401、重新启用、重置密码、越权 403、管理员不可停用等），并核对数据库密码全部为 BCrypt 哈希；
+- 本机预览与验证所用测试数据/测试库不提交、不属于交付；正式库结构只由 Flyway 迁移产生。
 
-**本机 MySQL 初次准备（由数据库管理员或你自己执行，不要写进仓库）：**
+## 6. 协作底线
 
-```sql
-CREATE DATABASE course_platform
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-CREATE USER 'course_app'@'localhost' IDENTIFIED BY '替换成你的强密码';
-GRANT ALL PRIVILEGES ON course_platform.* TO 'course_app'@'localhost';
-```
-
-把同一密码写入本机 `.env` 的 `DB_PASSWORD`。`.env.example` 中 `SPRING_PROFILES_ACTIVE=local` 时才会连接 MySQL、执行 Flyway。当前迁移包含 `V1__baseline.sql` 版本起点和 `V20261222133000__a_user_and_class.sql`：后者只创建 A 模块的 `sys_user / school_class / class_student` 三张空表及外键，其他业务表由 B、C、D 后续添加；认证与业务功能仍待实现。
-
-启动后访问 <http://localhost:8081>（hash 路由，如 `/#/dashboard`）。AI 助教是唯一依赖公网/模型密钥的部分，其他模块不依赖外部模型。
-
-## 5. 分工与代码归属
-
-| 成员 | 后端目录 `module/...` | 前端 `views/...` | 主责模块 | 核心闭环 |
-|---|---|---|---|---|
-| A | `user`、`schoolclass` | `user`、`schoolclass` | 用户与认证；班级和学生 | 注册登录 → 建班 → 导入/添加学生 → 权限 |
-| B | `course`、`assignment`、`ai` | `course`、`assignment`、`ai` | 课程；作业；AI 助教 | 建课 → 发布作业 → 提交批改 → AI 按题解析 |
-| C | `question`、`exam` | `question`、`exam` | 题型和题库；考试 | 题型/题库 → 录题 → 组卷建考 → 结果分析 |
-| D | `knowledge`、`experiment`、`judge` | `knowledge`、`experiment` | 知识图谱；实验与在线评测 | 知识点 → 关联 → 学生写代码 → 本地评测 |
-
-每个 `module/<域名>/package-info.java` 写明该模块范围、数据归属、依赖约定；每个 Controller/Service 顶部注释写明负责人、职责和 TODO。公共骨架建议由 A 主搭建并计入其公共基建工作量。
-
-## 6. 当前实测结论
-
-- **后端：** 91 个主体 Java 源文件 + 1 个测试类可编译；`mvn test` 通过 3 个冒烟测试；`mvn package` 生成可执行 jar；
-- **前端：** `vue-tsc --noEmit` 类型检查通过，`vite build` 生成 `dist`；
-- **整合：** frontend/dist 共 24 个文件被复制进 jar；实际启动后 `/` 返回外壳 HTML，Swagger、健康检查、公共探测接口均正常，业务占位接口按设计返回 501；
-- **数据库：** A 模块迁移已在远端 MySQL 5.7.44 的 `course_platform` 库中由 `local` profile + Flyway 成功应用；三张 A 业务表均为空，Flyway 历史记录两份迁移均为成功；
-- **默认端口：** 8081（本机 8080 已被占用）；Vite 开发端口 5173。
-
-## 7. 协作底线
-
-1. `main` 始终保持可构建、可启动；每人从最新 `main` 开 `feat/<成员>-<模块>` 分支，小步 PR，至少一人 Review + CI 通过。
-2. 不直接修改别人的 `module`、`views` 或 `api` 业务文件；跨模块只调用对方 `api` 包暴露的只读接口。
-3. 表结构由各模块负责人写新的 Flyway 时间戳脚本；不手改已合并脚本，不手工改数据库作为最终来源。
-4. `.env`、密码、模型密钥、`target`、`node_modules`、`dist` 等不入库。
-5. 业务未实现前不得把占位响应伪装成真实数据；当前 Security 放行与 JWT 占位类必须在 A 接入认证时替换。
-
-开始编码前仍需向老师确认：四人组是否符合分组要求；在线评测首期只支持 Python 3 还是只支持 C++14；管理员功能边界；学生考试作答、交卷、判分细节。以上不阻止搭建外壳和静态页面。
+1. `main` 保持可构建可启动；A 线在自己的功能分支提交 PR，CI 绿灯、至少另一人 Review 后合入。
+2. 不直接改别人模块的 Mapper/表；B、C、D 需要账号/班级信息时调用 `module.user.api.UserAccountFacade` 或后续只读接口。
+3. 数据库变更只新增 Flyway 时间戳迁移，不改已合并脚本；A 的三张表/外键以迁移文件为准。
+4. `.env`、真实密码/密钥、数据库文件、`target`、`node_modules`、`dist` 均不提交。
+5. 在线评测语言、考试作答/判分口径、审计日志等增强项仍需按 [开发指南](docs/development-guide.md) 向老师确认，不由个人擅自扩展。
