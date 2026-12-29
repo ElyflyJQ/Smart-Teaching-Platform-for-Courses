@@ -1,24 +1,19 @@
 # 从 GitHub 拉取并启动项目
 
-> 适用版本：`v0.1.0-scaffold`（当前只有项目外壳，业务功能尚未实现）  
-> 适用系统：Windows 10/11，使用 PowerShell 或“命令提示符”  
-> 读者：第一次拿到仓库地址、准备在自己电脑上启动项目的成员
+> 适用版本：`v0.2.0-A`  
+> A 线（教师注册/登录、JWT、个人中心、班级与学生管理）已实现；B、C、D 仍为占位外壳。  
+> 系统：Windows 10/11（PowerShell 或 CMD）
 
-## 1. 先说清楚：现在启动后能看到什么
+## 1. 选择正确的运行模式
 
-当前仓库只有统一骨架。按本文启动后，可以打开：
+| 模式 | 用途 | MySQL | A 线真实功能 |
+|---|---|---|---|
+| **local（默认推荐）** | 验收登录、个人中心、班级/学生管理 | 需要 | 可用 |
+| `-Shell` | 只看占位底板、Swagger、其他成员 501 接口，或无库 CI 冒烟 | 不需要 | **不加载**（登录接口不可用） |
 
-- 项目外壳前端：登录预览页、项目总览、九个模块的占位页面；
-- Swagger 接口文档：九个模块的占位接口分组；
-- 健康检查与公共探测接口。
+需要使用 A 线功能时按下面的 local 流程；只想看纯外壳才用 `-Shell`。
 
-所有业务占位接口按设计返回 HTTP `501`，页面也标明“仅外壳 · 待实现”。**启动成功不等于业务功能已经完成。**
-
-外壳预览使用 `shell` profile：**不需要 MySQL、数据库密码、AI Key、Docker，也不需要先安装 Maven**。首次构建需要 JDK 17、Node.js/npm 和网络；构建完成后，运行 jar 本身只需要 JDK。
-
-## 2. 首次启动前检查环境
-
-在 PowerShell 中执行：
+## 2. 首次启动前检查
 
 ```powershell
 git --version
@@ -27,97 +22,120 @@ node -v
 npm -v
 ```
 
-应满足：
-
-| 工具 | 最低建议 | 用途 |
+| 工具 | 要求 | 用途 |
 |---|---|---|
-| Git | 任意较新版本 | 拉取仓库；也可直接下载 GitHub ZIP 代替 |
-| JDK | **17 LTS**（当前验证版本 17.0.12） | 编译、测试、运行 Spring Boot |
-| Node.js / npm | **Node ≥ 20.19**（当前验证版本 24.12.0 / npm 11.6.2） | 仅构建 Vue 前端 |
-| 网络 | 首次可用 | `npm ci` 与 Maven Wrapper 下载依赖 |
-| Maven | **无需单独安装** | 仓库自带 Maven Wrapper，固定 Maven 3.9.12 |
-| MySQL、Docker、API Key | 外壳预览不需要 | 当前 `-Shell` 模式不连接数据库或模型 |
+| Git | 较新版本 | 拉取仓库（也可下载 ZIP） |
+| JDK | 17 LTS（验证 17.0.12） | 编译、测试、运行 |
+| Node/npm | Node ≥ 20.19（验证 24.12.0 / npm 11.6.2） | 仅构建 Vue 前端 |
+| Maven | 无需单独安装 | Wrapper 固定 3.9.12，首次下载依赖需网络 |
+| MySQL | 5.7.44 或 8.0（两者均验证） | local 真实业务与 Flyway |
+| Docker、AI Key | 本阶段不需要 | AI/在线评测未实现 |
 
-若 `java`、`node` 或 `npm` 提示找不到，请先安装对应软件并重新打开终端，确认它们已加入 PATH。仓库在 `D:\Git`、`D:\Node`、`D:\jdk17` 的这台电脑上已验证可用；其他电脑不要求相同安装盘符。
-
-## 3. 从 GitHub 首次拉取并启动
-
-在希望放项目的目录打开 PowerShell，依次执行：
+## 3. 首次拉取、配置、构建并启动
 
 ```powershell
-git clone <你的仓库地址> course-platform
+git clone <仓库地址> course-platform
 cd course-platform
-.\scripts\start.cmd -Build -Shell
+Copy-Item .env.example .env
+notepad .env
 ```
 
-> 把 `<你的仓库地址>` 换成四位组员实际使用的 GitHub 仓库地址。如果仓库名已经是 `course-platform`，`git clone` 后直接 `cd course-platform`。也可以从 GitHub 下载 ZIP，解压后进入包含 `README.md` 的 `course-platform` 目录。
+编辑 `.env`（已被 `.gitignore` 忽略）：
 
-这一条 `start.cmd -Build -Shell` 按顺序完成：
+```dotenv
+SPRING_PROFILES_ACTIVE=local
+SERVER_PORT=8081
+DB_URL=jdbc:mysql://<主机>:3306/course_platform?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+DB_USERNAME=<数据库用户名>
+DB_PASSWORD=<数据库密码>
+JWT_SECRET=<至少32字节的随机串>
+JWT_EXPIRATION_MINUTES=120
+BOOTSTRAP_ADMIN_USERNAME=admin
+BOOTSTRAP_ADMIN_PASSWORD=<至少8位、自行设定的管理员密码>
+BOOTSTRAP_ADMIN_NAME=系统管理员
+```
 
-1. 前端目录执行 `npm ci`，按 `package-lock.json` 安装依赖；
-2. 执行 `npm run build`，把 Vue 项目构建到 `frontend/dist`；
-3. 后端通过 `mvnw.cmd` 下载并使用 Maven 3.9.12，运行后端测试，并把前端产物打进 `backend/target/course-platform.jar`；
-4. 以 `shell` profile 启动 jar，监听 `http://localhost:8081`。
+- 数据库需提前创建，字符集 `utf8mb4`、排序规则 `utf8mb4_unicode_ci`；
+- 数据库账号需要对 `course_platform` 有建表/读写/索引/外键权限，供 Flyway 首次迁移；
+- `BOOTSTRAP_ADMIN_*` 只在库里还没有 ADMIN 时创建一次；已有管理员时自动跳过；密码为空/不足8位只会告警跳过，不会打印密码；
+- 不要沿用示例里的 JWT 密钥或管理员密码，不要把 `.env` 发到群里或提交 Git。
 
-**首次需要联网下载依赖，通常需要几分钟。** 看到日志出现 `Tomcat started on port 8081` 和 `Started PlatformApplication` 即表示启动成功。终端窗口要一直开着，关闭窗口或按 `Ctrl+C` 会停止项目。
-
-本仓库根目录没有 `package.json`，因此命令必须在 `course-platform` 根目录执行，不要进入 `frontend` 后再执行 `start.cmd`。`.cmd` 入口会自动用一次性的 PowerShell 执行策略豁免调用脚本，不需要修改系统执行策略。
-
-## 4. 打开前端并确认运行成功
-
-启动后在浏览器打开：
-
-**<http://localhost:8081>**
-
-应当看到深蓝色的侧边栏、“骨架已就位，业务留给每个负责人。”总览以及九张模块占位卡片。可以检查：
-
-| 操作 | 期望结果 |
-|---|---|
-| 打开 <http://localhost:8081/> | 显示项目外壳总览（如未自动跳转，访问 <http://localhost:8081/#/dashboard>） |
-| 点击左侧“作业管理” | 显示“仅外壳 · 待实现”、计划范围与开发接入约定 |
-| 右上角“退出预览” | 回到登录预览页；三种角色只切换界面显示，不做真实验证 |
-| 打开 <http://localhost:8081/swagger-ui/index.html> | 显示“课程智慧教学平台 API”的 Swagger 页面 |
-| 打开 <http://localhost:8081/api/system/ping> | 返回 JSON：`code=0`、`status=UP`、`stage=scaffold` |
-| 打开 <http://localhost:8081/api/assignments/_shell> | 返回 HTTP 501、`code=50100`，这是预期的“尚未实现”占位 |
-| 打开 <http://localhost:8081/actuator/health> | 返回 `{"status":"UP"}` |
-
-前端采用 hash 路由，所以 `/#/dashboard`、`/#/modules/assignment` 这种 `#` 后的部分是正常的。不要访问 `5173` 来验收打包后的 jar；`5173` 是下面可选的前端开发服务器端口。
-
-## 5. 之后再次启动（已经构建过）
-
-如果 `backend\target\course-platform.jar` 已存在且代码没有变化，不需要重新构建：
+然后执行一条命令构建并启动：
 
 ```powershell
-cd course-platform
-.\scripts\start.cmd -Shell
+.\scripts\start.cmd -Build
 ```
 
-如果拉了新代码、前端或后端有改动，再执行一次构建并启动：
+它会依次执行 `npm ci → npm run build → Maven 测试/打包（前端嵌入 jar）→ 以 local profile 启动 jar`。首次需要联网下载依赖，可能几分钟；看到 `Started PlatformApplication` 即成功。保持终端打开，`Ctrl+C` 停止。
 
-```powershell
-.\scripts\start.cmd -Build -Shell
-```
-
-或分两步：
+也可以分两步：
 
 ```powershell
 .\scripts\build.cmd
-.\scripts\start.cmd -Shell
+.\scripts\start.cmd
 ```
 
-也可以不用启动脚本，直接运行可执行 jar：
+不经过 `.env` 直接运行 jar 也可临时传环境变量，但 `start.cmd` 会自动读取项目根目录 `.env`。
+
+## 4. 打开前端验收 A 线
+
+浏览器打开 **<http://localhost:8081>**，未登录会跳到 `/#/login`。
+
+1. 点“教师注册”，创建一个教师账号（用户名 4–50 位字母/数字/下划线，密码 6–64 位），注册成功会回登录页；
+2. 登录教师 → 进入工作台，右上角显示真实姓名与角色，左侧可见“个人中心”“班级与学生管理”；
+3. “个人中心”可改姓名/邮箱/手机号；修改密码需旧密码，成功后会清本地会话回登录页；
+4. 进入“班级与学生管理” → “创建班级”，选择自己作为班主任 → 自动进入班级详情；
+5. 点击“导入名单并批量建号”，按每行 `学号,姓名` 粘贴，例如：
+
+```text
+20260001,张三
+20260002,李四
+20260001,重复学号
+```
+
+   预期成功 2 行、失败 1 行；新建学生账号的**默认初始密码统一为 `123456`**。该密码很弱，请提醒学生首次登录后立即在个人中心修改。
+6. 退出登录，用学号 `20260001` 和初始密码 `123456` 登录学生账号：可见工作台和个人中心；访问班级管理会到 403 页，接口返回 HTTP 403；
+7. 教师账号回到班级详情：可按学号添加已有学生、移除学生（只解除班级关系，账号仍能登录）、再次添加；导入名单可继续使用；
+8. 管理员使用 `.env` 配置的管理员账号登录，可查看全部班级并维护名单；左侧“管理员控制台 → 用户管理”可以搜索/筛选全部用户、查看详情、编辑姓名与联系方式、启用/停用账号、重置密码。停用账号后该用户已有登录立即失效；管理员账号不可停用。
+
+其他接口验收：
+
+| 请求 | 预期 |
+|---|---|
+| GET <http://localhost:8081/api/system/ping> | 200，`code=0`，`stage=scaffold` |
+| GET <http://localhost:8081/api/users/me> 无 token | 401，`code=40100` |
+| GET <http://localhost:8081/api/users/me> 带 `Authorization: Bearer <JWT>` | 200，当前用户安全资料（无密码哈希） |
+| GET <http://localhost:8081/api/assignments/_shell> | 501，其他模块占位仍可用 |
+| <http://localhost:8081/swagger-ui/index.html> | Swagger UI；local 下可见认证/班级接口 |
+| <http://localhost:8081/actuator/health> | `{"status":"UP"}` |
+
+更完整接口、权限矩阵和验收清单见 [A 线实现与使用说明](a-module-guide.md)。
+
+## 5. 之后再次启动
+
+已构建且代码未变：
 
 ```powershell
-java -jar .\backend\target\course-platform.jar --spring.profiles.active=shell
+.\scripts\start.cmd
 ```
 
-以上仍是前端外壳预览。`-Build` 会重新执行 `npm ci`，在首次或依赖未变时可能稍慢；依赖已安装时可运行 `.\scripts\build.cmd -SkipInstall` 跳过安装，再执行 `.\scripts\start.cmd -Shell`。
+拉了新代码或前端/后端改动：
 
-## 6. 前端开发时的启动方式（可选）
+```powershell
+.\scripts\start.cmd -Build
+```
 
-如果要修改 Vue 页面并看热更新，需要同时启动后端与 Vite：
+只查看无库外壳（A 登录不可用）：
 
-终端 1：
+```powershell
+.\scripts\start.cmd -Build -Shell
+```
+
+首次或依赖未变时 `-Build` 会跑 `npm ci`；本地依赖已装好、只改了后端时可用 `.\scripts\build.cmd -SkipInstall` 后 `.\scripts\start.cmd`。
+
+## 6. 前端开发模式
+
+准备 `.env` 后，终端 1 启动带数据库的后端：
 
 ```powershell
 cd course-platform\backend
@@ -132,82 +150,25 @@ npm install
 npm run dev
 ```
 
-浏览器打开 <http://localhost:5173>。Vite 会把 `/api` 与 `/actuator` 请求代理到本机 `8081`。这只是开发模式；给其他成员验收“拉下来一条命令启动”时使用前面的 `.\scripts\start.cmd -Build -Shell` 和 `8081` 即可。
+访问 <http://localhost:5173>，Vite 将 `/api`、`/actuator` 代理到 8081。该模式同样需要 local profile/数据库；最终验收仍用打包后的 8081。
 
 ## 7. 常见问题
 
-### 7.1 提示 `JAR not found`
+- **登录页请求失败/404**：多半是用了 `-Shell`。改用 `.\scripts\start.cmd -Build` 并确认 `.env` 的 `SPRING_PROFILES_ACTIVE=local`。
+- **启动时报数据库连接失败**：检查安全组/防火墙能连接 `<主机>:3306`、账号密码、库是否存在、账号权限；MySQL 5.7 需允许 `allowPublicKeyRetrieval=true`（示例 URL 已含）。
+- **Flyway 报表已存在**：不能把手工建过业务表的库伪装成空库；本仓库迁移已由 Flyway 管理，使用专用库或按 Flyway 规范迁移。
+- **`JWT_SECRET` 未配置或太短**：至少32字节随机串，只在 `.env`；不提交。
+- **已存在管理员，我的 `BOOTSTRAP_ADMIN_*` 没有生效**：这是幂等设计，只有库中没有 ADMIN 才创建。
+- **`JAR not found`**：首次用 `start.cmd -Build`，或先 `build.cmd`。`-Build` 重新构建，`-SkipInstall` 仅跳过 npm ci。
+- **找不到 java/node/npm**：安装 JDK17/Node 后重开终端；已有 jar 运行不需要 Node。
+- **8081 被占用**：关闭自己启动的旧 Java 进程，或在 `.env` 改 `SERVER_PORT=8082` 后访问对应端口。
+- **PowerShell 禁止运行 `.ps1`**：使用 `.cmd` 包装脚本，它只为本次进程传 `-ExecutionPolicy Bypass`。
+- **npm/Maven 下载失败**：检查网络/代理后重试；保留 `package-lock.json`、`mvnw.cmd`、`.mvn/wrapper/maven-wrapper.properties`。
+- **页面空白/旧样式**：确认访问 8081、强制刷新；用 `-Build` 重新构建，确认日志无异常。
 
-说明当前电脑还没有构建产物，或使用了 `-Shell` 但没有加 `-Build`。执行：
+## 8. 上传仓库前
 
-```powershell
-.\scripts\start.cmd -Build -Shell
-```
-
-### 7.2 提示找不到 `java`、`node` 或 `npm`
-
-安装 JDK 17 与 Node.js（带 npm），重新打开终端后执行第 2 节的版本检查。只是启动已经打好的 jar 时不需要 Node；但首次从源码构建需要 Node/npm。
-
-### 7.3 提示 `8081` 端口被占用
-
-先确认是否已经有一个本项目预览窗口正在运行，直接访问 <http://localhost:8081> 即可。若确实是别的程序占用，可临时换端口：
-
-```powershell
-$env:SERVER_PORT = '8082'
-.\scripts\start.cmd -Shell
-```
-
-然后访问 `http://localhost:8082`。也可以先查找并只关闭自己启动的旧 Java 进程，不要结束不认识的系统进程。
-
-### 7.4 PowerShell 提示脚本“未签名，无法运行”
-
-不要直接运行 `.ps1`，改用配套的 `.cmd`：
-
-```powershell
-.\scripts\start.cmd -Shell
-```
-
-`.cmd` 只在本次 PowerShell 子进程中绕过执行策略，并不修改 Windows 的全局策略。
-
-### 7.5 `npm ci` 或 Maven 下载依赖失败
-
-首次构建必须能访问 npm 源与 Maven 源。检查网络/代理后重试；不要删掉仓库中的 `package-lock.json`、`mvnw.cmd` 或 `.mvn/wrapper/maven-wrapper.properties`，也不要提交 `node_modules` 作为解决办法。GitHub Actions 的 CI 也会执行同样的依赖安装与构建检查。
-
-### 7.6 页面空白或显示旧样式
-
-确认访问的是打包后的 <http://localhost:8081>，等待日志出现 `Started PlatformApplication` 后按 `Ctrl+F5` 强制刷新。仍异常时查看终端报错，并确认 `frontend/dist/index.html` 已被打进 jar（正常首次启动用 `-Build` 会自动完成）。
-
-## 8. 后续进入完整业务开发后的启动方式
-
-当前 `local` 配置已经准备好。迁移目前包含 `V1__baseline.sql` 版本起点和 A 的 `V20261222133000__a_user_and_class.sql`；后者只创建 `sys_user / school_class / class_student` 三张空表及外键。**没有可用的真实登录或业务功能，B、C、D 的业务表也尚未创建。** 仅查看外壳时仍建议使用 `-Shell`。
-
-当成员开始落表并实现业务后，本机完整模式预计为：
-
-```powershell
-cd course-platform
-Copy-Item .env.example .env
-notepad .env          # 填本机 DB_USERNAME、DB_PASSWORD、JWT_SECRET、AI Key 等
-.\scripts\start.cmd -Build
-```
-
-此模式需要可访问的 MySQL（已验证 5.7.44，兼容 8.0）；`.env` 只留在本机且已被 `.gitignore` 忽略。应用以 `local` profile 启动时由 Flyway 自动执行仓库中的迁移脚本。不要把 `.env`、密钥或本机数据库文件上传 GitHub。
-
-## 9. 上传仓库的人最后检查一遍
-
-在 `course-platform` 根目录执行：
-
-```powershell
-git status --short
-git add .
-git commit -m "chore: initialize course platform scaffold"
-git push -u origin main
-```
-
-推送前确认：
-
-- 已包含 `README.md`、`docs/`、`scripts/build.cmd`、`scripts/build.ps1`、`scripts/start.cmd`、`scripts/start.ps1`、`backend/mvnw.cmd`、`backend/mvnw`、`backend/.mvn/wrapper/maven-wrapper.properties`、`frontend/package-lock.json`；
-- `.env`、真实密钥、`backend/target/`、`frontend/node_modules/`、`frontend/dist/` 没有进入提交；
-- 新建仓库为私有仓库，四位成员已加入协作者；首次推送设置好远端地址；
-- 最好请另一名成员在自己的电脑上按本文第 2–4 节实际拉取一次，确认“环境检查 → 一条命令构建并启动 → 页面可访问”完整通过。
-
-现有仓库 `.gitignore` 已忽略 jar 等构建结果，所以远端只有源码；其他成员必须使用 `-Build` 首次构建，不能只执行 `start.cmd -Shell`。如果希望他们连 Node 构建都省掉，可由上传者在 GitHub Releases 附件提供构建好的 jar；当前推荐且已写入文档的协作方式仍是 `-Build -Shell` 从锁定源码重建。
+- 不提交 `.env`、真实密码/JWT 密钥、`backend/target`、`frontend/node_modules`、`frontend/dist`、测试数据库文件；
+- 至少一名成员在另一台电脑按第 2–4 节用临时/自有空库完成一次从克隆到登录的验收；
+- 初始管理员密码通过线下安全渠道告知管理员，不写 README/Issue/提交信息；
+- 新成员用 `.env` 本机配置，不要求仓库共享任何真实数据库凭据。

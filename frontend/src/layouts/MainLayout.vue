@@ -1,6 +1,6 @@
 <!--
-  作用：登录后的整体页面外壳（侧边导航 + 顶栏 + 内容区）。
-  仅展示九项业务模块入口与当前预览角色；真实权限菜单、退出登录由成员 A 接入。
+  作用：登录后的整体页面框架（侧边导航 + 顶栏 + 内容区）。
+  成员 A 已接入真实登录态：按角色隐藏无权入口，顶部显示当前用户，退出登录会清空 JWT。
 -->
 <script setup lang="ts">
 import { computed } from 'vue'
@@ -17,9 +17,13 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
+const visibleModules = computed<ModuleCard[]>(() =>
+  moduleCatalog.filter((item) => !item.allowedRoles || item.allowedRoles.includes(auth.role)),
+)
+
 const groups = computed<NavGroup[]>(() => {
   const result: NavGroup[] = []
-  for (const item of moduleCatalog) {
+  for (const item of visibleModules.value) {
     const existing = result.find((group) => group.ownerLabel === item.ownerLabel)
     if (existing) {
       existing.items.push(item)
@@ -35,7 +39,12 @@ const currentTitle = computed(() => {
   return typeof title === 'string' ? title : '项目外壳总览'
 })
 
-function exitPreview() {
+const activeMenu = computed(() => {
+  const configured = route.meta.activeMenu
+  return typeof configured === 'string' ? configured : route.path
+})
+
+function logout() {
   auth.logout()
   router.push('/login')
 }
@@ -48,7 +57,7 @@ function exitPreview() {
         <span class="brand-mark">CP</span>
         <span>
           <strong>课程智慧教学平台</strong>
-          <small>COURSE PLATFORM · SHELL</small>
+          <small>SMART TEACHING PLATFORM</small>
         </span>
       </RouterLink>
 
@@ -56,11 +65,23 @@ function exitPreview() {
         <RouterLink
           to="/dashboard"
           class="nav-link nav-home"
-          active-class="is-active"
+          :class="{ 'is-active': route.path === '/dashboard' }"
         >
           <span class="nav-dot"></span>
-          项目外壳总览
+          工作台
         </RouterLink>
+
+        <section v-if="auth.role === 'ADMIN'" class="nav-group">
+          <p class="group-label">管理员控制台</p>
+          <RouterLink
+            to="/admin/users"
+            class="nav-link"
+            :class="{ 'is-active': activeMenu === '/admin/users' }"
+          >
+            <span class="nav-dot"></span>
+            用户管理
+          </RouterLink>
+        </section>
 
         <section v-for="group in groups" :key="group.ownerLabel" class="nav-group">
           <p class="group-label">{{ group.ownerLabel }}</p>
@@ -69,7 +90,7 @@ function exitPreview() {
             :key="item.key"
             :to="item.path"
             class="nav-link"
-            active-class="is-active"
+            :class="{ 'is-active': activeMenu === item.path }"
           >
             <span class="nav-dot"></span>
             {{ item.title }}
@@ -80,8 +101,8 @@ function exitPreview() {
       <div class="sidebar-foot">
         <span class="status-light"></span>
         <div>
-          <strong>v0.1.0 · scaffold</strong>
-          <small>单一仓库 · 本地单机运行</small>
+          <strong>v0.2.0 · A 线可用</strong>
+          <small>JWT 认证 · 班级学生管理</small>
         </div>
       </div>
     </aside>
@@ -93,8 +114,8 @@ function exitPreview() {
           <h1>{{ currentTitle }}</h1>
         </div>
         <div class="topbar-actions">
-          <span class="preview-chip">外壳预览 · {{ auth.roleLabel }}</span>
-          <button type="button" class="text-button" @click="exitPreview">退出预览</button>
+          <span class="preview-chip">{{ auth.roleLabel }} · {{ auth.displayName }}</span>
+          <button type="button" class="text-button" @click="logout">退出登录</button>
         </div>
       </header>
 
@@ -379,4 +400,3 @@ function exitPreview() {
   }
 }
 </style>
-

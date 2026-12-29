@@ -1,9 +1,8 @@
 /**
- * 班级与学生管理模块的 mapper 分层。
+ * 班级持久层（成员 A）。
  *
- * <p>成员 A 的 MyBatis-Plus Mapper 接口预留位置。
- *
- * <p>作用：只访问本模块拥有的表；后续接口继承 BaseMapper&lt;Entity&gt; 并标记 @Mapper，
- * 复杂查询可写 XML。禁止在这里查询或修改其他业务模块的表。</p></p>
+ * <p>SchoolClassMapper 负责 school_class CRUD；ClassStudentMapper 使用明确 SQL 增删关系、
+ * 统计人数与查询名单，只访问 class_student。</p>
  */
 package com.courseplatform.module.schoolclass.mapper;
+

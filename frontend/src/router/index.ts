@@ -1,20 +1,43 @@
 /**
- * Vue Router 路由表外壳。
+ * Vue Router 路由与前端访问守卫（成员 A）。
  *
  * 作用：
- * - 使用 hash 模式，打包进 Spring Boot jar 后刷新无需额外 history fallback；
- * - /login 为登录页外壳，/dashboard 为外壳首页；
- * - /modules/** 的每个业务页面当前由独立占位组件提供；
- * - TODO(A)：在 beforeEach 中接入真实登录态、角色与页面权限，当前不拦截访问。
+ * - 使用 hash 模式，打入 Spring Boot jar 后刷新无需 history fallback；
+ * - 未登录访问业务页时跳转到 /login 并保留 redirect；
+ * - meta.roles 限制页面只对指定角色显示（后端仍有独立的 401/403 校验）；
+ * - A 的个人中心、班级列表、班级详情已是真实页面，其余模块仍为占位外壳。
  */
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
+import type { Role } from '@/api/auth'
+import { useAuthStore } from '@/stores/auth'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    title?: string
+    public?: boolean
+    roles?: Role[]
+    activeMenu?: string
+  }
+}
 
 const routes: RouteRecordRaw[] = [
   {
     path: '/login',
     name: 'login',
     component: () => import('@/views/auth/LoginView.vue'),
-    meta: { title: '登录（外壳）' },
+    meta: { title: '登录', public: true },
+  },
+  {
+    path: '/register',
+    name: 'register',
+    component: () => import('@/views/auth/RegisterView.vue'),
+    meta: { title: '教师注册', public: true },
+  },
+  {
+    path: '/forbidden',
+    name: 'forbidden',
+    component: () => import('@/views/error/ForbiddenView.vue'),
+    meta: { title: '无权访问', public: true },
   },
   {
     path: '/',
@@ -25,19 +48,35 @@ const routes: RouteRecordRaw[] = [
         path: 'dashboard',
         name: 'dashboard',
         component: () => import('@/views/dashboard/DashboardView.vue'),
-        meta: { title: '项目外壳总览' },
+        meta: { title: '工作台' },
       },
       {
         path: 'modules/user',
-        name: 'user-shell',
-        component: () => import('@/views/user/UserShellView.vue'),
-        meta: { title: '用户与认证' },
+        name: 'profile',
+        component: () => import('@/views/user/ProfileView.vue'),
+        meta: { title: '个人中心' },
+      },
+      {
+        path: 'admin/users',
+        name: 'admin-users',
+        component: () => import('@/views/admin/UserManagementView.vue'),
+        meta: { title: '用户管理', roles: ['ADMIN'] },
       },
       {
         path: 'modules/schoolclass',
-        name: 'schoolclass-shell',
-        component: () => import('@/views/schoolclass/SchoolClassShellView.vue'),
-        meta: { title: '班级与学生管理' },
+        name: 'schoolclass-list',
+        component: () => import('@/views/schoolclass/SchoolClassListView.vue'),
+        meta: { title: '班级与学生管理', roles: ['TEACHER', 'ADMIN'] },
+      },
+      {
+        path: 'modules/schoolclass/:id',
+        name: 'schoolclass-detail',
+        component: () => import('@/views/schoolclass/SchoolClassDetailView.vue'),
+        meta: {
+          title: '班级详情',
+          roles: ['TEACHER', 'ADMIN'],
+          activeMenu: '/modules/schoolclass',
+        },
       },
       {
         path: 'modules/course',
@@ -87,7 +126,7 @@ const routes: RouteRecordRaw[] = [
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/error/NotFoundView.vue'),
-    meta: { title: '页面不存在' },
+    meta: { title: '页面不存在', public: true },
   },
 ]
 
@@ -97,7 +136,29 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
-// TODO(A): router.beforeEach —— 校验真实 token 与角色，未登录跳 /login，越权跳 403。
-// 当前外壳故意不拦截，方便直接预览全部模块占位页。
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+
+  if (to.meta.public) {
+    if (auth.isAuthenticated && (to.name === 'login' || to.name === 'register')) {
+      return { name: 'dashboard' }
+    }
+    return true
+  }
+
+  if (!auth.isAuthenticated) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+
+  const allowedRoles = to.meta.roles
+  if (allowedRoles && !allowedRoles.includes(auth.role)) {
+    return { name: 'forbidden', query: { from: to.fullPath } }
+  }
+  return true
+})
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} · 课程智慧教学平台` : '课程智慧教学平台'
+})
 
 export default router

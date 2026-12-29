@@ -1,41 +1,87 @@
 package com.courseplatform.security;
 
+import com.courseplatform.common.api.ApiResponse;
+import com.courseplatform.common.exception.ErrorCode;
+import com.courseplatform.module.user.api.UserAccountFacade;
+import com.courseplatform.security.jwt.JwtTokenProvider;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 /**
- * Spring Security 骨架配置。
+ * Spring Security 正式认证配置（成员 A）。
  *
- * <p>重要：当前是“外壳预览”配置，所有请求暂时放行，仅用于打开 Swagger 和占位接口；
- * 不包含任何真实认证能力，也不能直接作为最终安全配置上线。</p>
- *
- * <p>成员 A 实现用户模块时应在这里替换为 JWT 认证过滤器，并按角色和数据归属加授权规则：
- * 公共接口仅开放登录/注册；其余 /api/** 需认证；管理接口限 ADMIN，教师/学生资源在业务层校验。</p>
+ * <p>作用：建立无状态 JWT 认证链。登录/教师注册、Swagger、健康检查、静态前端与其它模块的
+ * GET _shell 占位可用匿名访问；其余 /api/** 必须携带有效令牌。更细的角色权限由
+ * Controller 的 @PreAuthorize 与服务层的班级归属校验共同完成。</p>
  */
 @Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain scaffoldSecurityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            JwtTokenProvider jwtTokenProvider,
+            ObjectProvider<UserAccountFacade> userAccountFacadeProvider,
+            ObjectMapper objectMapper
+    ) throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll());
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(
+                                "/", "/index.html", "/favicon.ico", "/assets/**", "/error",
+                                "/actuator/health", "/actuator/info",
+                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
+                                "/api/system/ping",
+                                "/api/auth/login", "/api/auth/register/teacher"
+                        ).permitAll()
+                        // 其它模块当前仍是 501 占位接口；仅放行 GET _shell，A 模块此类占位已移除。
+                        .requestMatchers(HttpMethod.GET, "/api/*/_shell").permitAll()
+                        .anyRequest().authenticated()
+                )
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, ex) ->
+                                writeError(response, objectMapper, ErrorCode.UNAUTHORIZED))
+                        .accessDeniedHandler((request, response, ex) ->
+                                writeError(response, objectMapper, ErrorCode.FORBIDDEN))
+                )
+                .addFilterBefore(
+                        new JwtAuthenticationFilter(jwtTokenProvider, userAccountFacadeProvider),
+                        UsernamePasswordAuthenticationFilter.class
+                );
         return http.build();
     }
 
-    /**
-     * 统一密码编码器。
-     * 作用：留给 A 的用户模块在注册、重置密码时使用 BCrypt；骨架阶段不写入任何密码。
-     */
+    private void writeError(HttpServletResponse response, ObjectMapper objectMapper, ErrorCode errorCode)
+            throws IOException {
+        response.setStatus(errorCode.getStatus().value());
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        objectMapper.writeValue(response.getWriter(), ApiResponse.failure(errorCode));
+    }
+
+    /** 统一密码编码器：注册、学生初始密码与改密均使用 BCrypt。 */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 }
-

@@ -105,17 +105,16 @@ cd ..
 .\scripts\start.cmd -Shell      # 不连库预览
 ```
 
-## 6. 骨架中必须替换的临时项
+## 6. 临时项状态（A 已完成，其余待做）
 
 | 临时项 | 位置 | 何时替换/由谁 |
 |---|---|---|
-| `SecurityConfig.anyRequest().permitAll()` | `security/SecurityConfig.java` | A 接入真实登录时改按接口/角色授权 |
-| `JwtTokenProvider` 全为 `UnsupportedOperationException` | `security/jwt/` | A 实现签发、解析、过期校验 |
-| 各模块 `*Controller._shell()` 返回 501 | `module/**/controller` | 对应负责人实现真实接口时替换 |
-| 各模块空 `*Service` 接口 | `module/**/service` | 对应负责人新增实现类 |
-| 各模块 mapper/entity/dto 的 `package-info.java` 占位 | `module/**` | 模块出表结构后删/保留说明并添加真实类 |
-| 前端 `*ShellView.vue` 与路由 | `frontend/src/views`、`router/index.ts` | 对应负责人以真实页面替换 |
-| `stores/auth.ts` 的预览角色、无 token | `frontend/src/stores/auth.ts` | A 实现真实认证态时替换 |
+| ~~Security 全放行、JWT 空实现~~ | `security/` | **A 已替换**：真实 JWT 校验、角色授权、401/403 |
+| ~~A 的用户/班级 `_shell` 与空 Service~~ | `module/user`、`module/schoolclass` | **A 已实现**；A 的旧占位 Controller 已删除，shell profile 不加载这些 Bean |
+| ~~前端登录预览、预览角色、A 的 ShellView~~ | `views/auth`、`views/user`、`views/schoolclass`、`views/admin`、`stores/auth.ts` | **A 已替换**为真实登录、注册、个人中心、班级列表/详情及管理员用户管理 |
+| B/C/D 的 `*Controller._shell()` 返回 501 | `module/course` 等 | 对应负责人实现真实接口时替换 |
+| B/C/D 的空 `*Service` 接口及 mapper/entity/dto `package-info` 占位 | 对应模块 | 模块出表结构后添加真实类 |
+| B/C/D 前端 `*ShellView.vue` 与占位路由 | `frontend/src/views`、`router/index.ts` | 对应负责人以真实页面替换 |
 | `V1__baseline.sql` 只有版本起点；A 已新增 `V20261222133000__a_user_and_class.sql` 建三张空表 | `resources/db/migration` | B、C、D 各自按时间戳添加真实迁移；A 的表结构后续变更只能新建脚本 |
 | 模型/评测配置无真实密钥、无实现 | `.env.example`、`LlmClient`、`CodeRunner` | B、D 在各自模块实现时读取；.env 不入库 |
 
@@ -123,4 +122,5 @@ cd ..
 
 - 四人组与九项必做范围：课件写 5–6 人，需老师确认四人组是否可行；
 - 在线评测：首期只支持一种语言。暂建议 Python 3；若老师强调“编译”，改为仅 C++14，不同时做两种；
-- 管理员具体功能边界；学生考试作答、交卷、判分与成绩可见规则；作业附件/重交/迟交；AI 提供商及密钥归属。确认结果写到各模块验收清单，再开始写真实代码。
+- 管理员用户管理已按当前口径实现（不物理删除、不改角色/学号/用户名、不可停用管理员）；学生考试作答、交卷、判分与成绩可见规则；作业附件/重交/迟交；AI 提供商及密钥归属。确认结果写到各模块验收清单，再开始写真实代码。
+- A 的接口、权限、数据规则、验收步骤与已知限制详见 `docs/a-module-guide.md`。

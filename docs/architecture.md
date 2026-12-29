@@ -32,7 +32,7 @@ MySQL（本机演示 8.0；迁移同时兼容 5.7.44）
 | `common.api` | `ApiResponse`、`PageResponse`、`PageQuery` | 公共，不写业务 |
 | `common.exception` | `ErrorCode`、`BusinessException`、`GlobalExceptionHandler` | 公共，预期错误用业务异常 |
 | `config` | OpenAPI、MyBatis-Plus 分页拦截器、`judgeExecutor` | 公共技术配置 |
-| `security` | 安全过滤链、JWT 占位 | A 负责替换；骨架阶段暂时放行 |
+| `security` | JWT 签发/解析、Bearer 过滤器、Security 过滤链、401/403 JSON、Method Security | A 已实现：默认拒绝匿名访问，受控放行公共接口 |
 | `module.<domain>.controller` | REST 入口、参数绑定与校验 | 各模块负责人 |
 | `module.<domain>.service` | 业务逻辑、事务、归属校验，当前仅接口 | 各模块负责人 |
 | `module.<domain>.mapper` | 仅访问本模块表的持久层 | 各模块负责人 |
@@ -43,7 +43,7 @@ MySQL（本机演示 8.0；迁移同时兼容 5.7.44）
 
 **依赖规则：** `user ← schoolclass ← course ← assignment ← ai`，`course ← question ← exam`，`course ← knowledge`，`course ← experiment → judge`。跨模块需要数据时只依赖对方 `api` 包的接口/只读 DTO，禁止直接注入对方 Mapper 或写对方表；禁止循环依赖。
 
-每个业务模块当前只有 Controller 的 `GET /api/<resource>/_shell` 占位端点（501）和空 Service 接口。空接口不是缺陷，目的是先固定归属与目录，具体方法签名在需求确认后由负责人补充。
+**A 线已经落地：** `user` 与 `schoolclass` 的 Controller/Service/Mapper/Entity/DTO 已是真实实现，JWT 与 BCrypt 已接入，接口与权限清单见 `docs/a-module-guide.md`。B、C、D 目前仍是 Controller `GET /api/<resource>/_shell`（501）+ 空 Service 外壳，按各自负责人的需求确认继续实现。
 
 ## 3. 九项功能到模块
 
@@ -102,7 +102,7 @@ Spring Security + JWT，固定角色 `ADMIN / TEACHER / STUDENT`，密码用 BCr
 
 | Profile | 用途 | 数据库/Flyway |
 |---|---|---|
-| `shell`（默认） | 首次预览外壳、Swagger、占位接口、运行冒烟测试 | 明确排除 DataSource/MyBatis-Plus/Flyway 自动配置，不连接 MySQL |
+| `shell`（默认） | 首次预览底板、Swagger、其他模块占位接口、运行无库冒烟测试 | 排除 DataSource/MyBatis-Plus/Flyway，A 的控制器/服务/Mapper 不加载，不连接 MySQL，不能验收登录和班级功能 |
 | `local` | 实际业务开发与本机演示 | 读取 `DB_URL/DB_USERNAME/DB_PASSWORD`，启用 Flyway 与 MyBatis-Plus |
 
-`pom.xml` 的 `maven-resources-plugin` 在 `process-resources` 阶段将 `../frontend/dist` 复制到 jar 的 `static/`。如果前端未构建，后端仍可独立编译，仅没有前端页面。最终单机运行链：`build.ps1` → `backend/target/course-platform.jar` → `java -jar` → Spring Boot 监听 8081 + 本机 MySQL。Node 只在构建前端时需要，已有 jar 的运行不依赖 Node。
+`application.yml` 还映射 `JWT_SECRET / JWT_EXPIRATION_MINUTES / BOOTSTRAP_ADMIN_*` 环境变量，真实值只在本机 `.env`。`pom.xml` 的 `maven-resources-plugin` 在 `process-resources` 阶段将 `../frontend/dist` 复制到 jar 的 `static/`。如果前端未构建，后端仍可独立编译，仅没有前端页面。最终单机运行链：`build.ps1` → `backend/target/course-platform.jar` → `java -jar` → Spring Boot 监听 8081 + MySQL。Node 只在构建前端时需要，已有 jar 的运行不依赖 Node。

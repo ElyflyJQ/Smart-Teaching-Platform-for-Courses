@@ -18,8 +18,7 @@ public class OpenApiConfig {
     public OpenAPI coursePlatformOpenApi() {
         return new OpenAPI().info(new Info()
                 .title("课程智慧教学平台 API")
-                .version("v0.1.0-scaffold")
-                .description("四人小组模块化单体后端外壳。当前仅有公共探测接口，业务接口待各 module 实现。"));
+                .version("v0.2.0-A")
+                .description("四人小组模块化单体后端。A 线已实现 JWT 用户认证、个人中心、班级与学生管理；B/C/D 仍为占位。"));
     }
 }
-

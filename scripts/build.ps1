@@ -27,6 +27,12 @@ try {
     } elseif (-not (Test-Path -LiteralPath (Join-Path $frontend 'node_modules'))) {
         throw 'node_modules is missing. Run npm install first or omit -SkipInstall.'
     }
+    # Remove dist explicitly first; Windows PowerShell 5 reads this script as ANSI, so keep this file ASCII-only.
+    $dist = Join-Path $frontend 'dist'
+    if (Test-Path -LiteralPath $dist) {
+        Remove-Item -LiteralPath $dist -Recurse -Force
+        if (Test-Path -LiteralPath $dist) { throw "Could not clean old frontend dist: $dist" }
+    }
     & npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw "Frontend build failed with exit code $LASTEXITCODE" }
 } finally {
@@ -46,4 +52,3 @@ $jar = Join-Path $backend 'target\course-platform.jar'
 if (-not (Test-Path -LiteralPath $jar)) { throw "Expected artifact was not produced: $jar" }
 Write-Host "[build 3/3] Done: $jar" -ForegroundColor Green
 Write-Host 'Start: .\scripts\start.ps1 -Shell (preview) or .\scripts\start.ps1 (after configuring .env).'
-
