@@ -5,7 +5,7 @@
  * - 使用 hash 模式，打入 Spring Boot jar 后刷新无需 history fallback；
  * - 未登录访问业务页时跳转到 /login 并保留 redirect；
  * - meta.roles 限制页面只对指定角色显示（后端仍有独立的 401/403 校验）；
- * - A 的个人中心、班级列表、班级详情已是真实页面，其余模块仍为占位外壳。
+ * - A 的个人中心、班级列表、班级详情和 C 的题型题库、考试管理已是真实页面，其余模块仍为占位外壳。
  */
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import type { Role } from '@/api/auth'
@@ -98,15 +98,81 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'modules/question',
-        name: 'question-shell',
-        component: () => import('@/views/question/QuestionBankShellView.vue'),
-        meta: { title: '题型和题库管理' },
+        name: 'question-types',
+        component: () => import('@/views/question/QuestionTypeListView.vue'),
+        meta: { title: '题型和题库管理', roles: ['TEACHER'] },
+      },
+      {
+        path: 'modules/question/types/:typeId',
+        name: 'question-banks',
+        component: () => import('@/views/question/QuestionBankListView.vue'),
+        meta: { title: '题库管理', roles: ['TEACHER'], activeMenu: '/modules/question' },
+      },
+      {
+        path: 'modules/question/banks/:bankId',
+        name: 'question-list',
+        component: () => import('@/views/question/QuestionListView.vue'),
+        meta: { title: '题目列表', roles: ['TEACHER'], activeMenu: '/modules/question' },
+      },
+      {
+        path: 'modules/question/new',
+        name: 'question-create',
+        component: () => import('@/views/question/QuestionFormView.vue'),
+        meta: { title: '新建题目', roles: ['TEACHER'], activeMenu: '/modules/question' },
+      },
+      {
+        path: 'modules/question/batch',
+        name: 'question-batch',
+        component: () => import('@/views/question/QuestionBatchView.vue'),
+        meta: { title: '批量操作题目', roles: ['TEACHER'], activeMenu: '/modules/question' },
+      },
+      {
+        path: 'modules/question/:id/edit',
+        name: 'question-edit',
+        component: () => import('@/views/question/QuestionFormView.vue'),
+        meta: { title: '编辑题目', roles: ['TEACHER'], activeMenu: '/modules/question' },
       },
       {
         path: 'modules/exam',
-        name: 'exam-shell',
-        component: () => import('@/views/exam/ExamShellView.vue'),
-        meta: { title: '考试管理' },
+        name: 'exam-list',
+        component: () => import('@/views/exam/ExamListView.vue'),
+        meta: { title: '考试管理', roles: ['TEACHER', 'STUDENT'] },
+      },
+      {
+        path: 'modules/exam/create',
+        name: 'exam-create',
+        component: () => import('@/views/exam/ExamCreateView.vue'),
+        meta: { title: '创建考试', roles: ['TEACHER'], activeMenu: '/modules/exam' },
+      },
+      {
+        path: 'modules/exam/:id',
+        name: 'exam-detail',
+        component: () => import('@/views/exam/ExamDetailView.vue'),
+        meta: { title: '考试详情与批阅', roles: ['TEACHER'], activeMenu: '/modules/exam' },
+      },
+      {
+        path: 'modules/exam/:id/edit',
+        name: 'exam-edit',
+        component: () => import('@/views/exam/ExamCreateView.vue'),
+        meta: { title: '编辑考试', roles: ['TEACHER'], activeMenu: '/modules/exam' },
+      },
+      {
+        path: 'modules/exam/:id/analysis',
+        name: 'exam-analysis',
+        component: () => import('@/views/exam/ExamAnalysisView.vue'),
+        meta: { title: '考试结果分析', roles: ['TEACHER'], activeMenu: '/modules/exam' },
+      },
+      {
+        path: 'modules/exam/:id/take',
+        name: 'exam-take',
+        component: () => import('@/views/exam/ExamTakeView.vue'),
+        meta: { title: '考试作答', roles: ['STUDENT'], activeMenu: '/modules/exam' },
+      },
+      {
+        path: 'modules/exam/:id/result',
+        name: 'exam-result',
+        component: () => import('@/views/exam/ExamResultView.vue'),
+        meta: { title: '考试结果', roles: ['STUDENT'], activeMenu: '/modules/exam' },
       },
       {
         path: 'modules/knowledge',
