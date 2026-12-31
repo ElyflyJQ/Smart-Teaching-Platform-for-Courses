@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.courseplatform.module.assignment.mapper.AssignmentMapper">
-    <!-- 已提交人数使用提交表；总人数独立按当前班级的在册 STUDENT 计算。 -->
+    <!-- 已提交人数与总人数都按当前在册 STUDENT 统计；被移出班级的历史提交保留在批改名单，但不计入提交人数。 -->
     <sql id="summaryColumns">
         a.id, a.course_id, c.name AS course_name, a.class_id, sc.name AS class_name,
         a.title, a.start_at, a.deadline,
-        (SELECT COUNT(DISTINCT s.student_id) FROM assignment_submission s WHERE s.assignment_id = a.id) AS submitted_count,
+        (SELECT COUNT(DISTINCT s.student_id)
+         FROM assignment_submission s
+         JOIN class_student cs ON cs.student_id = s.student_id
+         JOIN sys_user u ON u.id = cs.student_id AND u.role = 'STUDENT'
+         WHERE s.assignment_id = a.id AND cs.class_id = a.class_id) AS submitted_count,
         (SELECT COUNT(*) FROM class_student cs JOIN sys_user u ON u.id = cs.student_id
          WHERE cs.class_id = a.class_id AND u.role = 'STUDENT') AS student_count,
     </sql>
