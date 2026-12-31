@@ -9,6 +9,7 @@ import com.courseplatform.common.api.PageQuery;
 import com.courseplatform.common.exception.BusinessException;
 import com.courseplatform.common.exception.ErrorCode;
 import com.courseplatform.module.assignment.api.AssignmentBrief;
+import com.courseplatform.module.assignment.api.AssignmentQueryFacade;
 import com.courseplatform.module.course.dto.CourseDraftRequest;
 import com.courseplatform.module.course.dto.CourseHistoryItem;
 import com.courseplatform.module.course.entity.Course;
@@ -25,6 +26,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Proxy;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -44,6 +46,11 @@ class CourseServiceImplTest {
     private Course selectedCourse;
     private List<Long> classLinks = List.of();
     private int linkDeletes;
+    private final List<Long> deletedClassIds = new ArrayList<>();
+    private final List<Long> insertedClassIds = new ArrayList<>();
+    private final List<Long> assignmentChecks = new ArrayList<>();
+    private List<Long> classesWithAssignments = List.of();
+    private List<AssignmentBrief> courseAssignments = List.of();
     private List<SchoolClass> availableClasses = List.of();
     private CourseHistoryReader.History history = new CourseHistoryReader.History(List.of(), List.of());
     private int updatedRows;
@@ -84,17 +91,21 @@ class CourseServiceImplTest {
         }
 
         @Override
-        public int deleteLinks(long courseId) {
-            int removed = classLinks.size();
-            classLinks = List.of();
+        public int deleteLinks(long courseId, List<Long> classIds) {
+            int previousSize = classLinks.size();
+            classLinks = classLinks.stream().filter(id -> !classIds.contains(id)).toList();
+            deletedClassIds.addAll(classIds);
             linkDeletes++;
-            return removed;
+            return previousSize - classLinks.size();
         }
 
         @Override
         public int insertLinks(long courseId, List<Long> classIds) {
-            classLinks = List.copyOf(classIds);
-            return classLinks.size();
+            var combined = new ArrayList<>(classLinks);
+            combined.addAll(classIds);
+            classLinks = List.copyOf(combined);
+            insertedClassIds.addAll(classIds);
+            return classIds.size();
         }
     };
     private final SchoolClassMapper classes = (SchoolClassMapper) Proxy.newProxyInstance(
@@ -115,7 +126,21 @@ class CourseServiceImplTest {
                 }
                 return new UserAccountInfo((Long) args[0], "teacher", "TEACHER", "张老师", null, null, null, 1);
             });
-    private final CourseService service = new CourseServiceImpl(mapper, links, classes, users, id -> history);
+    private final AssignmentQueryFacade assignments = new AssignmentQueryFacade() {
+        @Override
+        public List<AssignmentBrief> findByCourseId(long courseId) {
+            assertEquals(101L, courseId);
+            return courseAssignments;
+        }
+
+        @Override
+        public boolean existsByCourseIdAndClassId(long courseId, long classId) {
+            assertEquals(101L, courseId);
+            assignmentChecks.add(classId);
+            return classesWithAssignments.contains(classId);
+        }
+    };
+    private final CourseService service = new CourseServiceImpl(mapper, links, classes, users, id -> history, assignments);
 
     @BeforeAll
     static void initializeMapperMetadata() {
@@ -244,9 +269,11 @@ class CourseServiceImplTest {
     @Test
     void updateReturnsNotFoundWhenTeacherDoesNotOwnCourse() {
         var error = assertThrows(BusinessException.class,
-                () -> service.updateDraft(101L, new CourseDraftRequest("新课程名", null, null, null), 77L, "TEACHER"));
+                () -> service.updateDraft(101L, new CourseDraftRequest("新课程名", null, null, List.of(9L)), 77L, "TEACHER"));
 
         assertEquals(ErrorCode.NOT_FOUND, error.getErrorCode());
+        assertTrue(assignmentChecks.isEmpty());
+        assertEquals(0, linkDeletes);
     }
 
     @Test
@@ -262,10 +289,12 @@ class CourseServiceImplTest {
     @Test
     void studentCannotAttemptDraftUpdate() {
         var error = assertThrows(BusinessException.class,
-                () -> service.updateDraft(101L, new CourseDraftRequest("新课程名", null, null, null), 55L, "STUDENT"));
+                () -> service.updateDraft(101L, new CourseDraftRequest("新课程名", null, null, List.of(9L)), 55L, "STUDENT"));
 
         assertEquals(ErrorCode.FORBIDDEN, error.getErrorCode());
         assertNull(updateQuery.get());
+        assertTrue(assignmentChecks.isEmpty());
+        assertEquals(0, linkDeletes);
     }
 
     @Test
@@ -280,6 +309,57 @@ class CourseServiceImplTest {
         assertTrue(error.getMessage().contains("999"));
         assertEquals(0, linkDeletes);
         assertEquals(List.of(9L), classLinks);
+        assertTrue(assignmentChecks.isEmpty());
+    }
+
+    @Test
+    void cannotUnbindAnyClassesWhenOneRemovedClassHasAssignments() {
+        selectCourse(Course.STATUS_DRAFT);
+        classLinks = List.of(9L, 10L);
+        classesWithAssignments = List.of(10L);
+        availableClasses = List.of(schoolClass(11L, "计科 3 班"));
+
+        // 即使第一个待移除班级没有作业，后续发现冲突也不能先删除它或新增其他关联。
+        var error = assertThrows(BusinessException.class, () -> service.updateDraft(
+                101L, new CourseDraftRequest("软件工程", null, null, List.of(11L)), 42L, "TEACHER"));
+
+        assertEquals(ErrorCode.CONFLICT, error.getErrorCode());
+        assertTrue(error.getMessage().contains("ID：10") && error.getMessage().contains("已有作业，不能解绑"));
+        assertEquals(List.of(9L, 10L), assignmentChecks);
+        assertEquals(List.of(9L, 10L), classLinks);
+        assertEquals(0, linkDeletes);
+        assertTrue(insertedClassIds.isEmpty());
+    }
+
+    @Test
+    void unbindsOnlyRemovedClassWithoutAssignments() {
+        selectCourse(Course.STATUS_DRAFT);
+        classLinks = List.of(9L, 10L);
+        classesWithAssignments = List.of(9L);
+        availableClasses = List.of(schoolClass(9L, "计科 1 班"));
+
+        var detail = service.updateDraft(101L,
+                new CourseDraftRequest("软件工程", null, null, List.of(9L)), 42L, "TEACHER");
+
+        assertEquals(List.of(10L), assignmentChecks);
+        assertEquals(List.of(10L), deletedClassIds);
+        assertTrue(insertedClassIds.isEmpty());
+        assertEquals(9L, detail.classes().get(0).id());
+    }
+
+    @Test
+    void addingClassDoesNotCheckOrRewriteRetainedClassWithAssignments() {
+        selectCourse(Course.STATUS_DRAFT);
+        classLinks = List.of(9L);
+        classesWithAssignments = List.of(9L);
+        availableClasses = List.of(schoolClass(9L, "计科 1 班"), schoolClass(10L, "计科 2 班"));
+
+        service.updateDraft(101L, new CourseDraftRequest("软件工程", null, null, List.of(9L, 10L)), 42L, "TEACHER");
+
+        assertTrue(assignmentChecks.isEmpty());
+        assertEquals(0, linkDeletes);
+        assertEquals(List.of(10L), insertedClassIds);
+        assertEquals(List.of(9L, 10L), classLinks);
     }
 
     @Test
@@ -343,12 +423,10 @@ class CourseServiceImplTest {
     void detailAndDeleteProtectionUseSameAssignmentFacade() {
         selectCourse(Course.STATUS_ACTIVE);
         var deadline = LocalDateTime.of(2027, 1, 10, 18, 0);
-        var reader = new AssignmentCourseHistoryReader(courseId -> {
-            assertEquals(101L, courseId);
-            return List.of(new AssignmentBrief(8L, "第二次作业", deadline),
-                    new AssignmentBrief(6L, "第一次作业", deadline.minusDays(1)));
-        });
-        var serviceWithAssignments = new CourseServiceImpl(mapper, links, classes, users, reader);
+        courseAssignments = List.of(new AssignmentBrief(8L, "第二次作业", deadline),
+                new AssignmentBrief(6L, "第一次作业", deadline.minusDays(1)));
+        var reader = new AssignmentCourseHistoryReader(assignments);
+        var serviceWithAssignments = new CourseServiceImpl(mapper, links, classes, users, reader, assignments);
 
         var detail = serviceWithAssignments.getMyCourse(101L, 42L, "TEACHER");
         assertEquals(List.of(new CourseHistoryItem(8L, "第二次作业"),
@@ -366,8 +444,8 @@ class CourseServiceImplTest {
     @Test
     void emptyAssignmentFacadeReturnsEmptyHistoriesAndAllowsDelete() {
         selectCourse(Course.STATUS_DRAFT);
-        var reader = new AssignmentCourseHistoryReader(courseId -> List.of());
-        var serviceWithAssignments = new CourseServiceImpl(mapper, links, classes, users, reader);
+        var reader = new AssignmentCourseHistoryReader(assignments);
+        var serviceWithAssignments = new CourseServiceImpl(mapper, links, classes, users, reader, assignments);
 
         var detail = serviceWithAssignments.getMyCourse(101L, 42L, "TEACHER");
         assertTrue(detail.assignmentHistory().isEmpty());

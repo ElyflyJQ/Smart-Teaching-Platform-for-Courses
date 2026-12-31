@@ -33,4 +33,12 @@ public class AssignmentQueryFacadeImpl implements AssignmentQueryFacade {
                 .map(item -> new AssignmentBrief(item.getId(), item.getTitle(), item.getDeadline()))
                 .toList();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existsByCourseIdAndClassId(long courseId, long classId) {
+        return assignmentMapper.exists(Wrappers.<Assignment>lambdaQuery()
+                .eq(Assignment::getCourseId, courseId)
+                .eq(Assignment::getClassId, classId));
+    }
 }

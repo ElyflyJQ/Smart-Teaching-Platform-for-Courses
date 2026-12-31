@@ -17,8 +17,15 @@ public interface CourseClassMapper {
     @Select("SELECT class_id FROM course_class WHERE course_id = #{courseId} ORDER BY class_id")
     List<Long> selectClassIds(@Param("courseId") long courseId);
 
-    @Delete("DELETE FROM course_class WHERE course_id = #{courseId}")
-    int deleteLinks(@Param("courseId") long courseId);
+    @Delete("""
+            <script>
+            DELETE FROM course_class WHERE course_id = #{courseId} AND class_id IN
+            <foreach collection="classIds" item="classId" open="(" separator="," close=")">
+                #{classId}
+            </foreach>
+            </script>
+            """)
+    int deleteLinks(@Param("courseId") long courseId, @Param("classIds") List<Long> classIds);
 
     @Insert("""
             <script>

@@ -6,6 +6,7 @@ import com.courseplatform.common.api.PageQuery;
 import com.courseplatform.common.api.PageResponse;
 import com.courseplatform.common.exception.BusinessException;
 import com.courseplatform.common.exception.ErrorCode;
+import com.courseplatform.module.assignment.api.AssignmentQueryFacade;
 import com.courseplatform.module.course.dto.CourseClassResponse;
 import com.courseplatform.module.course.dto.CourseDetailResponse;
 import com.courseplatform.module.course.dto.CourseDraftRequest;
@@ -38,15 +39,17 @@ public class CourseServiceImpl implements CourseService {
     private final SchoolClassMapper schoolClassMapper;
     private final UserAccountFacade userAccounts;
     private final CourseHistoryReader historyReader;
+    private final AssignmentQueryFacade assignments;
 
     public CourseServiceImpl(CourseMapper courseMapper, CourseClassMapper courseClassMapper,
                              SchoolClassMapper schoolClassMapper, UserAccountFacade userAccounts,
-                             CourseHistoryReader historyReader) {
+                             CourseHistoryReader historyReader, AssignmentQueryFacade assignments) {
         this.courseMapper = courseMapper;
         this.courseClassMapper = courseClassMapper;
         this.schoolClassMapper = schoolClassMapper;
         this.userAccounts = userAccounts;
         this.historyReader = historyReader;
+        this.assignments = assignments;
     }
 
     @Override
@@ -216,8 +219,20 @@ public class CourseServiceImpl implements CourseService {
 
     private void replaceClassLinks(long courseId, List<Long> requested) {
         var ids = validatedClassIds(requested);
-        courseClassMapper.deleteLinks(courseId);
-        insertClassLinks(courseId, ids);
+        var currentIds = Set.copyOf(courseClassMapper.selectClassIds(courseId));
+        var requestedIds = Set.copyOf(ids);
+        var removed = currentIds.stream().filter(id -> !requestedIds.contains(id)).sorted().toList();
+
+        // 课程行已加锁，与创建作业及变更作业归属互斥；先校验所有待移除班级，再改关联。
+        for (long classId : removed) {
+            if (assignments.existsByCourseIdAndClassId(courseId, classId)) {
+                throw new BusinessException(ErrorCode.CONFLICT, "班级（ID：" + classId + "）下已有作业，不能解绑");
+            }
+        }
+        if (!removed.isEmpty()) {
+            courseClassMapper.deleteLinks(courseId, removed);
+        }
+        insertClassLinks(courseId, ids.stream().filter(id -> !currentIds.contains(id)).toList());
     }
 
     private void insertClassLinks(long courseId, List<Long> ids) {
