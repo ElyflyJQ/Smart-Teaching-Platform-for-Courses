@@ -71,7 +71,8 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'B',
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/assignment',
-    status: 'shell',
+    status: 'ready',
+    allowedRoles: ['TEACHER', 'STUDENT'],
     summary: '教师发布与批改作业，学生提交作业并查看反馈。',
     scope: [
       '作业列表按课程、班级、提交状态筛选',

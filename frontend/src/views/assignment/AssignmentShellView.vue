@@ -1,9 +1,32 @@
-<!-- 作用：B 负责的作业管理占位页；正式开发时替换为作业列表、创建、提交、批改等真实页面。 -->
 <script setup lang="ts">
-import ModuleShell from '@/components/ModuleShell.vue'
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import AssignmentDetailView from './AssignmentDetailView.vue'
+import AssignmentListView from './AssignmentListView.vue'
+import './assignment.css'
+
+const auth = useAuthStore()
+const route = useRoute()
+const showDetail = computed(() => route.query.assignmentId !== undefined)
+const assignmentId = computed(() => {
+  const value = route.query.assignmentId
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null
+  const number = Number(value)
+  return Number.isSafeInteger(number) ? number : null
+})
 </script>
 
 <template>
-  <ModuleShell module-key="assignment" />
+  <template v-if="auth.hasRole('TEACHER', 'STUDENT')">
+    <AssignmentDetailView
+      v-if="showDetail"
+      :key="assignmentId ?? 'invalid'"
+      :assignment-id="assignmentId"
+      :teacher="auth.hasRole('TEACHER')"
+    />
+    <AssignmentListView v-else :teacher="auth.hasRole('TEACHER')" />
+  </template>
+  <ElResult v-else icon="warning" title="无权访问作业管理" sub-title="此模块仅向教师和学生开放。" />
 </template>
 

@@ -1,17 +1,35 @@
 package com.courseplatform.module.assignment.service;
 
-/**
- * 作业管理业务服务外壳（成员 B 负责）。
- *
- * <p>作用：定义 Controller 与 Mapper 之间的业务边界。当前仅保留接口和职责说明，
- * 不含任何实现；进入开发后新增 AssignmentServiceImpl（或按需拆分多个应用服务）。</p>
- *
- * <p>本模块范围：作业发布、筛选、学生提交、提交统计、打分和评语。</p>
- *
- * <p>实现要求：事务边界放在 service；校验数据归属和角色；跨模块只调用对方 api 包；
- * 抛出 BusinessException 表达可预期错误。</p>
- */
+import com.courseplatform.common.api.PageQuery;
+import com.courseplatform.common.api.PageResponse;
+import com.courseplatform.module.assignment.dto.AssignmentDetailResponse;
+import com.courseplatform.module.assignment.dto.AssignmentGradeRequest;
+import com.courseplatform.module.assignment.dto.AssignmentListItemResponse;
+import com.courseplatform.module.assignment.dto.AssignmentOptionsResponse;
+import com.courseplatform.module.assignment.dto.AssignmentRosterItemResponse;
+import com.courseplatform.module.assignment.dto.AssignmentSaveRequest;
+import com.courseplatform.module.assignment.dto.AssignmentSubmissionResponse;
+import com.courseplatform.module.assignment.dto.AssignmentSubmitRequest;
+import com.courseplatform.module.assignment.enums.AssignmentStatus;
+import com.courseplatform.module.assignment.enums.AssignmentSubmissionStatus;
+import com.courseplatform.security.LoginUser;
+
+/** 作业业务边界：归属校验、时段判断和事务在实现层完成。 */
 public interface AssignmentService {
-    // TODO(B): 需求确认后在此声明业务方法，并新增实现类。
-    // TODO(B): 方法签名、DTO 字段和状态枚举必须与该模块验收清单一致。
+    PageResponse<AssignmentListItemResponse> list(PageQuery page, Long courseId, Long classId,
+            AssignmentStatus status, AssignmentSubmissionStatus submissionStatus, LoginUser operator);
+
+    AssignmentOptionsResponse options(LoginUser operator);
+
+    AssignmentDetailResponse detail(long id, LoginUser operator);
+
+    AssignmentDetailResponse create(AssignmentSaveRequest request, LoginUser teacher);
+
+    AssignmentDetailResponse update(long id, AssignmentSaveRequest request, LoginUser teacher);
+
+    AssignmentSubmissionResponse submit(long id, AssignmentSubmitRequest request, LoginUser student);
+
+    PageResponse<AssignmentRosterItemResponse> roster(long id, PageQuery page, LoginUser teacher);
+
+    AssignmentSubmissionResponse grade(long id, long studentId, AssignmentGradeRequest request, LoginUser teacher);
 }
