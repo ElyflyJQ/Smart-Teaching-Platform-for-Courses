@@ -3,7 +3,7 @@
 ## 启动
 
 1. 建独立 MySQL 8 测试库，按仓库启动方式给后端设置 `SPRING_PROFILES_ACTIVE=local`、`DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`JWT_SECRET`。不要使用组内正式库做联调。
-2. 给 **Java 后端进程**设置模型环境变量：`AI_BASE_URL`（OpenAI 兼容的基础地址，例如 `http://127.0.0.1:18090/v1`，也可填完整的 `/chat/completions` 地址）、`AI_API_KEY`、`AI_MODEL`。局域网以外的服务使用 HTTPS；仅在获准向供应商发送课程资料时配置真实服务。不要将变量值写入前端、仓库或 Flyway。本机可用支持该 HTTP 协议的替身：接收 POST 后返回 `{"choices":[{"message":{"content":"请先梳理题目要求，再按步骤检查。"}}]}`。
+2. 给 **Java 后端进程**设置模型环境变量：`AI_BASE_URL`（OpenAI 兼容的基础地址，例如 `http://127.0.0.1:18090/v1`，也可填完整的 `/chat/completions` 地址）、`AI_API_KEY`、`AI_MODEL`。可选：`AI_CONNECT_TIMEOUT_MS`（默认 3000）、`AI_READ_TIMEOUT_MS`（默认 10000）、`AI_MAX_TOKENS`（默认 800）、`AI_HISTORY_LIMIT`（默认 6，即最近三轮）。局域网以外的服务使用 HTTPS；仅在获准向供应商发送课程资料时配置真实服务。不要将变量值写入前端、仓库或 Flyway。本机可用支持该 HTTP 协议的替身：接收 POST 后返回 `{"choices":[{"message":{"content":"请先梳理题目要求，再按步骤检查。"}}]}`。
 3. 在 `frontend` 执行 `npm.cmd run build`（未装依赖先执行 `npm.cmd ci`）。在 `backend` 执行 `.\mvnw.cmd -B test`、`.\mvnw.cmd -B package`，再执行 `java -jar target/course-platform.jar`。确认 Flyway 执行 `V20261231115615__b_ai.sql`，访问本机 8081。若 Windows Wrapper 自身启动失败，可用同版本 Maven 3.9.12 的 `mvn.cmd` 执行相同目标。
 4. 单独运行助教服务测试：`.\mvnw.cmd -B -Dtest=AiServiceImplTest test`。`shell` 模式继续不连接 MySQL 或模型，`GET /api/ai/_shell` 返回 501。
 
@@ -30,5 +30,5 @@
 ## 当前口径
 
 - 仅学生操作本人会话；不做教师预览、附件、通用聊天或 SSE。未绑定作业时用于课程学习问答。
-- 每次发送最多带回当前会话最近三轮历史，每条旧消息最多取 1500 字符；用户可查看完整文本历史。课程/作业可见性沿用当前课班成员口径，不新增作业时间限制。
+- 每次发送最多带回当前会话最近若干条历史（默认 6 条、即最近三轮，可由 `AI_HISTORY_LIMIT` 配置），每条旧消息最多取 1500 字符；用户可查看完整文本历史。课程/作业可见性沿用当前课班成员口径，不新增作业时间限制。普通问答与作业解析使用两套提示词模板；网络或超时失败最多重试一次，仍失败返回 503。
 - 老师待确认：使用哪个模型与供应商、密钥申请和轮换方式、课程正文是否允许发往外部、是否需要流式回复、历史长度与配额。

@@ -113,7 +113,8 @@ class AiServiceImplTest {
             });
     private final AiLearningContextResolver resolver = new AiLearningContextResolver(assignments, courses);
     private final TransactionTemplate transactions = new TransactionTemplate(manager);
-    private final AiService service = new AiServiceImpl(conversations, messages, resolver, model, transactions);
+    private final AiModelProperties aiConfig = new AiModelProperties(null, null, null, 0, 0, 0, 0);
+    private final AiService service = new AiServiceImpl(conversations, messages, resolver, model, transactions, aiConfig);
 
     @Test
     void createsEmptyConversationOwnedByCurrentStudent() {
@@ -206,8 +207,8 @@ class AiServiceImplTest {
     @Test
     void modelWithoutConfigFailsWithoutSavingMessageOrChangingRevision() {
         long id = newConversation();
-        var unconfigured = new OpenAiCompatibleClient(new AiModelProperties("", "", ""), new ObjectMapper());
-        var localService = new AiServiceImpl(conversations, messages, resolver, unconfigured, transactions);
+        var unconfigured = new OpenAiCompatibleClient(new AiModelProperties("", "", "", 0, 0, 0, 0), new ObjectMapper());
+        var localService = new AiServiceImpl(conversations, messages, resolver, unconfigured, transactions, aiConfig);
 
         var error = assertThrows(BusinessException.class,
                 () -> localService.send(id, new AiSendMessageRequest("课程问题"), STUDENT));

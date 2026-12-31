@@ -29,6 +29,7 @@ public class OpenAiCompatibleClient implements LlmClient {
     private static final String COMPLETIONS = "/chat/completions";
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
     private static final int MAX_REPLY_LENGTH = 8_000;
+    private static final int MAX_ATTEMPTS = 2;
     private final AiModelProperties config;
     private final ObjectMapper json;
     private final RestClient http;
@@ -43,8 +44,8 @@ public class OpenAiCompatibleClient implements LlmClient {
                 connection.setInstanceFollowRedirects(false);
             }
         };
-        requests.setConnectTimeout(3_000);
-        requests.setReadTimeout(10_000);
+        requests.setConnectTimeout(config.connectTimeoutMs());
+        requests.setReadTimeout(config.readTimeoutMs());
         http = RestClient.builder().requestFactory(requests).build();
     }
 
@@ -54,34 +55,39 @@ public class OpenAiCompatibleClient implements LlmClient {
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 助教尚未配置模型，请联系管理员");
         }
         URI endpoint = endpoint(config.baseUrl());
-        try {
-            return http.post().uri(endpoint)
-                    .headers(headers -> headers.setBearerAuth(config.apiKey().strip()))
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("model", config.model().strip(), "messages", messages,
-                            "stream", false, "max_tokens", 800))
-                    .exchange((request, response) -> {
-                        if (!response.getStatusCode().is2xxSuccessful()) {
-                            log.warn("AI 模型调用被上游拒绝，HTTP {}", response.getStatusCode().value());
-                            throw unavailable();
-                        }
-                        byte[] body = response.getBody().readNBytes(MAX_RESPONSE_BYTES + 1);
-                        if (body.length == 0 || body.length > MAX_RESPONSE_BYTES) {
-                            throw unavailable();
-                        }
-                        var tree = json.readTree(body);
-                        if (tree == null) throw unavailable();
-                        var result = tree.path("choices").path(0).path("message").path("content");
-                        if (!result.isTextual() || result.textValue().isBlank()
-                                || result.textValue().length() > MAX_REPLY_LENGTH) {
-                            throw unavailable();
-                        }
-                        return result.textValue().strip();
-                    });
-        } catch (RestClientException | IllegalArgumentException ex) {
-            log.warn("AI 模型请求失败：连接、超时或响应格式异常");
-            throw unavailable();
+        RestClientException last = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                return http.post().uri(endpoint)
+                        .headers(headers -> headers.setBearerAuth(config.apiKey().strip()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of("model", config.model().strip(), "messages", messages,
+                                "stream", false, "max_tokens", config.maxTokens()))
+                        .exchange((request, response) -> {
+                            if (!response.getStatusCode().is2xxSuccessful()) {
+                                log.warn("AI 模型调用被上游拒绝，HTTP {}", response.getStatusCode().value());
+                                throw unavailable();
+                            }
+                            byte[] body = response.getBody().readNBytes(MAX_RESPONSE_BYTES + 1);
+                            if (body.length == 0 || body.length > MAX_RESPONSE_BYTES) {
+                                throw unavailable();
+                            }
+                            var tree = json.readTree(body);
+                            if (tree == null) throw unavailable();
+                            var result = tree.path("choices").path(0).path("message").path("content");
+                            if (!result.isTextual() || result.textValue().isBlank()
+                                    || result.textValue().length() > MAX_REPLY_LENGTH) {
+                                throw unavailable();
+                            }
+                            return result.textValue().strip();
+                        });
+            } catch (RestClientException ex) {
+                last = ex;
+                log.warn("AI 模型请求失败（第 {} 次）：连接、超时或响应格式异常", attempt);
+            }
         }
+        log.warn("AI 模型请求在 {} 次尝试后仍失败", MAX_ATTEMPTS);
+        throw unavailable();
     }
 
     private static URI endpoint(String baseUrl) {
