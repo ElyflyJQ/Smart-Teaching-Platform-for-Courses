@@ -16,7 +16,8 @@ public enum ErrorCode {
     NOT_FOUND(40400, "资源不存在", HttpStatus.NOT_FOUND),
     CONFLICT(40900, "资源状态冲突", HttpStatus.CONFLICT),
     INTERNAL_ERROR(50000, "服务器内部错误", HttpStatus.INTERNAL_SERVER_ERROR),
-    NOT_IMPLEMENTED(50100, "功能尚未实现", HttpStatus.NOT_IMPLEMENTED);
+    NOT_IMPLEMENTED(50100, "功能尚未实现", HttpStatus.NOT_IMPLEMENTED),
+    AI_UNAVAILABLE(50301, "AI 助教暂不可用，请稍后重试", HttpStatus.SERVICE_UNAVAILABLE);
 
     private final int code;
     private final String message;

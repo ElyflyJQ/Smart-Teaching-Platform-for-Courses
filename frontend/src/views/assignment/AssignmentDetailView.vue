@@ -90,6 +90,8 @@ onMounted(load)
       <div v-if="detail" class="assignment-actions">
         <ElButton :disabled="saving || loading" @click="load">刷新状态</ElButton>
         <ElButton v-if="teacher" :disabled="loading" type="primary" @click="editorOpen = true">编辑作业</ElButton>
+        <RouterLink v-else-if="!loading" class="assignment-link"
+          :to="{ name: 'ai-shell', query: { assignmentId: detail.assignment.id } }">用 AI 助教解析作业</RouterLink>
       </div>
     </header>
 

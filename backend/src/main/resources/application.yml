@@ -45,8 +45,13 @@ management:
     health:
       show-details: never
 
-# ===== A：认证、初始管理员配置（值只从环境变量读取）=====
 app:
+  # B：模型配置仅在服务端使用，缺省时模型调用返回 503。
+  ai:
+    base-url: ${AI_BASE_URL:}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:}
+  # A：认证、初始管理员配置（值只从环境变量读取）
   security:
     jwt:
       secret: ${JWT_SECRET:}
@@ -61,3 +66,5 @@ logging:
   level:
     root: INFO
     com.courseplatform: INFO
+    # local 会开启业务 DEBUG，但助教 Mapper 不记录消息或题目快照参数。
+    com.courseplatform.module.ai.mapper: INFO

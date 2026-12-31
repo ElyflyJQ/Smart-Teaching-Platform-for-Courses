@@ -86,7 +86,8 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'B',
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/ai',
-    status: 'shell',
+    status: 'ready',
+    allowedRoles: ['STUDENT'],
     summary: '会话、历史与菜单，根据作业题目生成 AI 解析。',
     scope: [
       'AI 会话页、会话历史、会话菜单',

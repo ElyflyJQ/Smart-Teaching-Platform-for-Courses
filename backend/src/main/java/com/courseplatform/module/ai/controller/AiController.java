@@ -1,32 +1,72 @@
 package com.courseplatform.module.ai.controller;
 
 import com.courseplatform.common.api.ApiResponse;
-import io.swagger.v3.oas.annotations.Operation;
+import com.courseplatform.common.api.PageQuery;
+import com.courseplatform.common.api.PageResponse;
+import com.courseplatform.module.ai.dto.AiConversationDetail;
+import com.courseplatform.module.ai.dto.AiConversationRequest;
+import com.courseplatform.module.ai.dto.AiConversationSummary;
+import com.courseplatform.module.ai.dto.AiSendMessageRequest;
+import com.courseplatform.module.ai.service.AiService;
+import com.courseplatform.security.LoginUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 课程 AI 助教控制器外壳（成员 B 负责）。
- *
- * <p>作用：预留 /api/ai REST 入口及接口文档分组。后续在这里定义真实接口，
- * 参数用 DTO + Jakarta Validation，返回统一 ApiResponse/PageResponse。</p>
- *
- * <p>当前只有 /_shell 占位端点，调用返回 HTTP 501，说明业务尚未实现；
- * 请勿把占位响应当作可用功能，也不要绕过 service 直接操作 Mapper。</p>
- */
-@Tag(name = "课程 AI 助教（外壳）", description = "成员 B 负责：AI 会话、会话历史、会话菜单以及按作业题目生成解析")
+/** 身份只从 JWT 认证主体读取，不接受客户端指定学生或消息角色。 */
+@Tag(name = "课程 AI 助教（B）")
 @RestController
 @RequestMapping("/api/ai")
+@Profile("!shell")
+@PreAuthorize("hasRole('STUDENT')")
 public class AiController {
+    private final AiService service;
 
-    @Operation(summary = "模块外壳占位", description = "返回 501，表示此模块的业务接口尚未实现")
-    @GetMapping("/_shell")
-    @ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
-    public ApiResponse<Void> shell() {
-        return ApiResponse.notImplemented("课程 AI 助教");
+    public AiController(AiService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/conversations")
+    public ApiResponse<PageResponse<AiConversationSummary>> list(
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "10") int size,
+            @AuthenticationPrincipal LoginUser operator) {
+        return ApiResponse.success(service.list(new PageQuery(page, size), operator));
+    }
+
+    @GetMapping("/conversations/{id}")
+    public ApiResponse<AiConversationDetail> detail(@PathVariable("id") long id,
+                                                   @AuthenticationPrincipal LoginUser operator) {
+        return ApiResponse.success(service.detail(id, operator));
+    }
+
+    @PostMapping("/conversations")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<AiConversationDetail> create(@Valid @RequestBody AiConversationRequest request,
+                                                   @AuthenticationPrincipal LoginUser operator) {
+        return ApiResponse.success(service.create(request, operator));
+    }
+
+    @PostMapping("/conversations/{id}/messages")
+    public ApiResponse<AiConversationDetail> send(@PathVariable("id") long id,
+            @Valid @RequestBody AiSendMessageRequest request, @AuthenticationPrincipal LoginUser operator) {
+        return ApiResponse.success(service.send(id, request, operator));
+    }
+
+    @PostMapping("/conversations/assignment/{assignmentId}/analyze")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<AiConversationDetail> analyze(@PathVariable("assignmentId") long assignmentId,
+                                                    @AuthenticationPrincipal LoginUser operator) {
+        return ApiResponse.success(service.analyze(assignmentId, operator));
     }
 }

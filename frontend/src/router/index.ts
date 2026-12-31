@@ -94,7 +94,7 @@ const routes: RouteRecordRaw[] = [
         path: 'modules/ai',
         name: 'ai-shell',
         component: () => import('@/views/ai/AiAssistantShellView.vue'),
-        meta: { title: '课程 AI 助教' },
+        meta: { title: '课程 AI 助教', roles: ['STUDENT'] },
       },
       {
         path: 'modules/question',
