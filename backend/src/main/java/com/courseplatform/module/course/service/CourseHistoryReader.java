@@ -19,9 +19,9 @@ interface CourseHistoryReader {
     }
 }
 
-/** 本期没有作业/考试表，不探测表名，也不执行任何跨模块查询。 */
+/** shell 仅预览外壳，历史读取不依赖数据库。 */
 @Component
-@Profile("!shell")
+@Profile("shell")
 class EmptyCourseHistoryReader implements CourseHistoryReader {
 
     @Override

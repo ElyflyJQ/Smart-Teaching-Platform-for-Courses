@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.courseplatform.common.api.PageQuery;
 import com.courseplatform.common.exception.BusinessException;
 import com.courseplatform.common.exception.ErrorCode;
+import com.courseplatform.module.assignment.api.AssignmentBrief;
 import com.courseplatform.module.course.dto.CourseDraftRequest;
 import com.courseplatform.module.course.dto.CourseHistoryItem;
 import com.courseplatform.module.course.entity.Course;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Proxy;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -335,6 +337,43 @@ class CourseServiceImplTest {
             }
         }
         assertNull(updateQuery.get());
+    }
+
+    @Test
+    void detailAndDeleteProtectionUseSameAssignmentFacade() {
+        selectCourse(Course.STATUS_ACTIVE);
+        var deadline = LocalDateTime.of(2027, 1, 10, 18, 0);
+        var reader = new AssignmentCourseHistoryReader(courseId -> {
+            assertEquals(101L, courseId);
+            return List.of(new AssignmentBrief(8L, "第二次作业", deadline),
+                    new AssignmentBrief(6L, "第一次作业", deadline.minusDays(1)));
+        });
+        var serviceWithAssignments = new CourseServiceImpl(mapper, links, classes, users, reader);
+
+        var detail = serviceWithAssignments.getMyCourse(101L, 42L, "TEACHER");
+        assertEquals(List.of(new CourseHistoryItem(8L, "第二次作业"),
+                new CourseHistoryItem(6L, "第一次作业")), detail.assignmentHistory());
+        assertTrue(detail.examHistory().isEmpty());
+
+        // 有作业引用时应先报业务冲突，不尝试删除课程行。
+        var error = assertThrows(BusinessException.class,
+                () -> serviceWithAssignments.deleteCourse(101L, 42L, "TEACHER"));
+        assertEquals(ErrorCode.CONFLICT, error.getErrorCode());
+        assertTrue(error.getMessage().contains("作业或考试"));
+        assertNull(deleteQuery.get());
+    }
+
+    @Test
+    void emptyAssignmentFacadeReturnsEmptyHistoriesAndAllowsDelete() {
+        selectCourse(Course.STATUS_DRAFT);
+        var reader = new AssignmentCourseHistoryReader(courseId -> List.of());
+        var serviceWithAssignments = new CourseServiceImpl(mapper, links, classes, users, reader);
+
+        var detail = serviceWithAssignments.getMyCourse(101L, 42L, "TEACHER");
+        assertTrue(detail.assignmentHistory().isEmpty());
+        assertTrue(detail.examHistory().isEmpty());
+        serviceWithAssignments.deleteCourse(101L, 42L, "TEACHER");
+        assertTrue(deleteQuery.get().getSqlSegment().contains("teacher_id ="));
     }
 
     @Test

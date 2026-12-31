@@ -92,7 +92,7 @@ onMounted(loadCourse)
           <ul v-if="course.assignmentHistory.length">
             <li v-for="item in course.assignmentHistory" :key="item.id">{{ item.title }}</li>
           </ul>
-          <p v-else class="empty-text">作业模块尚未接入，暂不展示历史记录。</p>
+          <p v-else class="empty-text">暂无历史作业。</p>
         </section>
         <section class="panel">
           <h3>历史考试</h3>
