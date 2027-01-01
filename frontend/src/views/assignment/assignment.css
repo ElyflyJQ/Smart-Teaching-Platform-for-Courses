@@ -1,0 +1,45 @@
+.assignment-page,
+.assignment-stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.assignment-stack { gap: 10px; }
+
+.assignment-header,
+.assignment-actions,
+.assignment-filters,
+.assignment-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.assignment-header,
+.assignment-pagination { justify-content: space-between; }
+.assignment-header h2 { margin: 4px 0; color: var(--deep-navy); overflow-wrap: anywhere; }
+.assignment-header p { margin: 0; }
+.assignment-actions .el-button + .el-button { margin-left: 0; }
+
+.assignment-panel {
+  min-width: 0;
+  padding: clamp(12px, 3vw, 22px);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.assignment-panel > h3 { margin: 0 0 12px; }
+.assignment-field { display: grid; gap: 5px; min-width: 0; }
+.assignment-field label { font-weight: 600; }
+.assignment-filters { align-items: end; }
+.assignment-filters .assignment-field { width: min(100%, 200px); }
+.assignment-pagination { padding-top: 12px; }
+.assignment-link { color: var(--el-color-primary); }
+.assignment-muted { color: var(--muted); }
+.assignment-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.assignment-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }
+.assignment-field .el-date-editor.el-input { width: 100%; }
+.assignment-dialog-footer { justify-content: flex-end; }

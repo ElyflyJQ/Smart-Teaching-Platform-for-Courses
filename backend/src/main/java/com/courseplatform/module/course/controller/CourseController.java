@@ -1,32 +1,103 @@
 package com.courseplatform.module.course.controller;
 
 import com.courseplatform.common.api.ApiResponse;
+import com.courseplatform.common.api.PageQuery;
+import com.courseplatform.common.api.PageResponse;
+import com.courseplatform.module.course.dto.CourseDetailResponse;
+import com.courseplatform.module.course.dto.CourseDraftRequest;
+import com.courseplatform.module.course.dto.CourseListItemResponse;
+import com.courseplatform.module.course.dto.CourseStatusRequest;
+import com.courseplatform.module.course.service.CourseService;
+import com.courseplatform.security.LoginUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 课程管理控制器外壳（成员 B 负责）。
- *
- * <p>作用：预留 /api/courses REST 入口及接口文档分组。后续在这里定义真实接口，
- * 参数用 DTO + Jakarta Validation，返回统一 ApiResponse/PageResponse。</p>
- *
- * <p>当前只有 /_shell 占位端点，调用返回 HTTP 501，说明业务尚未实现；
- * 请勿把占位响应当作可用功能，也不要绕过 service 直接操作 Mapper。</p>
- */
-@Tag(name = "课程管理（外壳）", description = "成员 B 负责：课程搜索、详情、创建编辑、富文本介绍、状态与关联班级")
+/** 课程管理接口（成员 B）。 */
+@Tag(name = "课程管理（B）")
 @RestController
 @RequestMapping("/api/courses")
+@Profile("!shell")
+@PreAuthorize("hasRole('TEACHER')")
 public class CourseController {
 
-    @Operation(summary = "模块外壳占位", description = "返回 501，表示此模块的业务接口尚未实现")
-    @GetMapping("/_shell")
-    @ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
-    public ApiResponse<Void> shell() {
-        return ApiResponse.notImplemented("课程管理");
+    private final CourseService courseService;
+
+    public CourseController(CourseService courseService) {
+        this.courseService = courseService;
+    }
+
+    @Operation(summary = "教师的课程列表", description = "只查询当前教师自己的课程；支持按课程名搜索，按创建先后倒序分页。")
+    @GetMapping
+    public ApiResponse<PageResponse<CourseListItemResponse>> listMyCourses(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String keyword,
+            @AuthenticationPrincipal LoginUser loginUser
+    ) {
+        return ApiResponse.success(courseService.listMyCourses(
+                new PageQuery(page, size), keyword, loginUser.userId(), loginUser.role()));
+    }
+
+    @Operation(summary = "教师的课程详情", description = "仅可查询自己的课程；查不到时返回 404。")
+    @GetMapping("/{id}")
+    public ApiResponse<CourseDetailResponse> getMyCourse(
+            @PathVariable("id") long courseId,
+            @AuthenticationPrincipal LoginUser loginUser
+    ) {
+        return ApiResponse.success(courseService.getMyCourse(courseId, loginUser.userId(), loginUser.role()));
+    }
+
+    @Operation(summary = "编辑课程草稿", description = "替换名称、大纲、介绍。班级 ID 数组省略时保留，空数组表示解绑全部班级。")
+    @PutMapping("/{id}")
+    public ApiResponse<CourseDetailResponse> updateDraft(
+            @PathVariable("id") long courseId,
+            @Valid @RequestBody CourseDraftRequest request,
+            @AuthenticationPrincipal LoginUser loginUser
+    ) {
+        return ApiResponse.success(courseService.updateDraft(courseId, request, loginUser.userId(), loginUser.role()));
+    }
+
+    @Operation(summary = "创建课程草稿", description = "授课教师取当前登录身份。可同时关联已有班级。")
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<CourseDetailResponse> createDraft(
+            @Valid @RequestBody CourseDraftRequest request,
+            @AuthenticationPrincipal LoginUser loginUser
+    ) {
+        return ApiResponse.success(courseService.createDraft(request, loginUser.userId(), loginUser.role()));
+    }
+
+    @Operation(summary = "流转课程状态", description = "只支持草稿发布和已发布课程归档。")
+    @PutMapping("/{id}/status")
+    public ApiResponse<CourseListItemResponse> changeStatus(
+            @PathVariable("id") long courseId,
+            @Valid @RequestBody CourseStatusRequest request,
+            @AuthenticationPrincipal LoginUser loginUser
+    ) {
+        return ApiResponse.success(courseService.changeStatus(courseId, request.status(), loginUser.userId(), loginUser.role()));
+    }
+
+    @Operation(summary = "删除课程", description = "只允许删除自己的课程，存在作业或考试关联时拒绝。")
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> deleteCourse(
+            @PathVariable("id") long courseId, @AuthenticationPrincipal LoginUser loginUser
+    ) {
+        courseService.deleteCourse(courseId, loginUser.userId(), loginUser.role());
+        return ApiResponse.success(null);
     }
 }

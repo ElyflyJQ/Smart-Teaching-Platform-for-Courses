@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.courseplatform.module.assignment.mapper.AssignmentSubmissionMapper">
+    <!-- 在册成员和仍有提交的历史成员取并集，避免学生离班后教师看不到旧提交。 -->
+    <sql id="rosterRows">
+        FROM (
+            SELECT student_id FROM class_student WHERE class_id = #{classId}
+            UNION
+            SELECT student_id FROM assignment_submission WHERE assignment_id = #{assignmentId}
+        ) roster
+        JOIN sys_user u ON u.id = roster.student_id AND u.role = 'STUDENT'
+    </sql>
+
+    <select id="countRoster" resultType="long">
+        SELECT COUNT(*) <include refid="rosterRows"/>
+    </select>
+
+    <select id="selectRoster" resultType="com.courseplatform.module.assignment.dto.AssignmentRosterItemResponse">
+        SELECT u.id AS student_id, u.real_name AS student_name, u.student_no,
+               (cs.student_id IS NOT NULL) AS enrolled, s.id AS submission_id, s.content,
+               s.submitted_at, s.score, s.comment, s.graded_by, s.graded_at
+        <include refid="rosterRows"/>
+        LEFT JOIN class_student cs ON cs.class_id = #{classId} AND cs.student_id = roster.student_id
+        LEFT JOIN assignment_submission s ON s.assignment_id = #{assignmentId} AND s.student_id = roster.student_id
+        ORDER BY (s.id IS NULL), u.student_no, u.id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+</mapper>

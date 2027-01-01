@@ -88,13 +88,13 @@ const routes: RouteRecordRaw[] = [
         path: 'modules/assignment',
         name: 'assignment-shell',
         component: () => import('@/views/assignment/AssignmentShellView.vue'),
-        meta: { title: '作业管理' },
+        meta: { title: '作业管理', roles: ['TEACHER', 'STUDENT'] },
       },
       {
         path: 'modules/ai',
         name: 'ai-shell',
         component: () => import('@/views/ai/AiAssistantShellView.vue'),
-        meta: { title: '课程 AI 助教' },
+        meta: { title: '课程 AI 助教', roles: ['STUDENT'] },
       },
       {
         path: 'modules/question',

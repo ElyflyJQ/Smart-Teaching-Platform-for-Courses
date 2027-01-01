@@ -71,7 +71,8 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'B',
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/assignment',
-    status: 'shell',
+    status: 'ready',
+    allowedRoles: ['TEACHER', 'STUDENT'],
     summary: '教师发布与批改作业，学生提交作业并查看反馈。',
     scope: [
       '作业列表按课程、班级、提交状态筛选',
@@ -85,7 +86,8 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'B',
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/ai',
-    status: 'shell',
+    status: 'ready',
+    allowedRoles: ['STUDENT'],
     summary: '会话、历史与菜单，根据作业题目生成 AI 解析。',
     scope: [
       'AI 会话页、会话历史、会话菜单',
