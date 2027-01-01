@@ -262,14 +262,12 @@ onMounted(async () => {
               <ElSelect
                 v-model="form.courseName"
                 filterable
-                allow-create
-                default-first-option
-                placeholder="选择已有课程或直接输入"
+                placeholder="选择课程"
                 style="width: 100%"
               >
                 <ElOption v-for="course in courses" :key="course" :label="course" :value="course" />
               </ElSelect>
-              <small>用于按课程筛选考试，并过滤下方可选题库。</small>
+              <small>课程名称来自课程管理模块；用于按课程筛选考试，并过滤下方可选题库。</small>
             </label>
             <label class="field">
               <span>考试时长（分钟） <i>*</i></span>
@@ -325,7 +323,7 @@ onMounted(async () => {
             />
           </ElSelect>
           <small v-if="!banks.length">当前课程下还没有题库，请先到题型题库模块建库录题。</small>
-          <small v-else>只显示当前教师自己的题库{{ form.courseName ? `（课程：${form.courseName}）` : '' }}。</small>
+          <small v-else>只显示当前账号可管理的题库{{ form.courseName ? `（课程：${form.courseName}）` : '' }}。</small>
         </div>
 
         <div v-if="pickBankId" v-loading="pickLoading" class="pick-list">

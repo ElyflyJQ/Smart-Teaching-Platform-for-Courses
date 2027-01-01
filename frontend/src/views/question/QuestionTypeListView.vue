@@ -137,7 +137,7 @@ onMounted(async () => {
       <div>
         <p class="kicker">MEMBER C / QUESTION BANK</p>
         <h2>题型和题库管理</h2>
-        <p class="lead">先按课程建题型（决定作答方式），再在题型下建题库、录入题目。这里只显示当前教师自己创建的题型。</p>
+        <p class="lead">先按课程建题型（决定作答方式），再在题型下建题库、录入题目。教师仅显示本人创建的题型，管理员可查看全部题型。</p>
       </div>
       <ElButton type="primary" size="large" @click="openCreate">＋ 新建题型</ElButton>
     </header>
@@ -195,14 +195,12 @@ onMounted(async () => {
           <ElSelect
             v-model="form.courseName"
             filterable
-            allow-create
-            default-first-option
-            placeholder="选择已有课程或直接输入课程名称"
+            placeholder="选择课程"
             style="width: 100%"
           >
             <ElOption v-for="course in courses" :key="course" :label="course" :value="course" />
           </ElSelect>
-          <small>课程模块尚未合入，这里先存课程名称文本。</small>
+          <small>课程名称来自课程管理模块；教师只能选择本人负责的课程，管理员可选择全部课程。</small>
         </label>
         <label class="field">
           <span>题型名称 <i>*</i></span>

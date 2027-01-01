@@ -8,7 +8,7 @@ import com.courseplatform.module.ai.dto.AiConversationSummary;
 import com.courseplatform.module.ai.dto.AiSendMessageRequest;
 import com.courseplatform.security.LoginUser;
 
-/** 学生本人会话、历史、学习问答及作业解析。 */
+/** 当前登录账号本人的会话、历史、学习问答及作业解析。 */
 public interface AiService {
     PageResponse<AiConversationSummary> list(PageQuery page, LoginUser operator);
     AiConversationDetail detail(long id, LoginUser operator);

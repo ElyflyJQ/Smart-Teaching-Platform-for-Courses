@@ -21,6 +21,7 @@
     <sql id="visibleFilters">
         <where>
             <choose>
+                <when test="q.admin">1 = 1</when>
                 <when test="q.teacher">c.teacher_id = #{q.operatorId}</when>
                 <otherwise>
                     EXISTS (

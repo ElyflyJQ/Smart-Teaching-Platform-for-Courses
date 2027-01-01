@@ -24,12 +24,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 身份只从 JWT 认证主体读取，不接受客户端指定学生或消息角色。 */
+/** 身份只从 JWT 认证主体读取，不接受客户端指定账号或消息角色。 */
 @Tag(name = "课程 AI 助教（B）")
 @RestController
 @RequestMapping("/api/ai")
 @Profile("!shell")
-@PreAuthorize("hasRole('STUDENT')")
+@PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
 public class AiController {
     private final AiService service;
 

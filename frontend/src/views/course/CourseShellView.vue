@@ -19,10 +19,9 @@ const courseId = computed(() => {
 </script>
 
 <template>
-  <template v-if="auth.hasRole('TEACHER')">
+  <template v-if="auth.hasRole('TEACHER', 'ADMIN')">
     <CourseDetailView v-if="detailRequested" :key="courseId ?? 'invalid'" :course-id="courseId" />
     <CourseListView v-else />
   </template>
   <ModuleShell v-else module-key="course" />
 </template>
-

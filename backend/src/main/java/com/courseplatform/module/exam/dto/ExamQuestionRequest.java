@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 /**
  * 组卷时选择的一道题目及分值（成员 C）。
  *
- * @param questionId 题目 ID，必须是当前教师自己创建的题目
+ * @param questionId 题目 ID；教师只能选择自己创建的题目，管理员可选择任意题目
  * @param score      题目分值，大于 0，最多两位小数
  */
 public record ExamQuestionRequest(

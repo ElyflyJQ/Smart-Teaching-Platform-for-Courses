@@ -49,6 +49,9 @@ public interface AssignmentScopeMapper {
             """)
     List<CourseOption> selectCourses(@Param("userId") long userId, @Param("teacher") boolean teacher);
 
+    @Select("SELECT c.id, c.name FROM course c ORDER BY c.name, c.id")
+    List<CourseOption> selectAllCourses();
+
     @Select("""
             SELECT c.id AS course_id, sc.id, sc.name, sc.grade, sc.major
             FROM course_class cc JOIN course c ON c.id = cc.course_id
@@ -61,4 +64,12 @@ public interface AssignmentScopeMapper {
             ORDER BY sc.grade, sc.major, sc.name, sc.id, c.id
             """)
     List<ClassOption> selectClasses(@Param("userId") long userId, @Param("teacher") boolean teacher);
+
+    @Select("""
+            SELECT c.id AS course_id, sc.id, sc.name, sc.grade, sc.major
+            FROM course_class cc JOIN course c ON c.id = cc.course_id
+            JOIN school_class sc ON sc.id = cc.class_id
+            ORDER BY sc.grade, sc.major, sc.name, sc.id, c.id
+            """)
+    List<ClassOption> selectAllClasses();
 }

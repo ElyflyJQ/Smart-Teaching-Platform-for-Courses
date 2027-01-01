@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.courseplatform.common.exception.BusinessException;
 import com.courseplatform.common.exception.ErrorCode;
+import com.courseplatform.module.course.api.CourseQueryFacade;
 import com.courseplatform.module.exam.dto.ExamAnalysisResponse;
 import com.courseplatform.module.exam.dto.ExamCreateRequest;
 import com.courseplatform.module.exam.dto.ExamDetailResponse;
@@ -79,7 +80,7 @@ import java.util.stream.Collectors;
  * 自动判分（单选/判断比较单个 key，多选按选项集合比较，填空忽略首尾空格和大小写），
  * 主观题由教师逐题打分，所有主观题都打完后整份交卷才算已出分。</p>
  *
- * <p>跨模块只读取 QuestionQueryFacade、ClassQueryFacade、UserAccountFacade 三个端口，
+ * <p>跨模块只读取 QuestionQueryFacade、ClassQueryFacade、UserAccountFacade、CourseQueryFacade 四个端口，
  * 不直接访问其它模块的表。仅非 shell profile 加载。</p>
  */
 @Service
@@ -107,6 +108,7 @@ public class ExamServiceImpl implements ExamService {
     private final QuestionQueryFacade questionQueryFacade;
     private final ClassQueryFacade classQueryFacade;
     private final UserAccountFacade userAccountFacade;
+    private final CourseQueryFacade courseQueryFacade;
     private final ObjectMapper objectMapper;
 
     public ExamServiceImpl(ExamMapper examMapper,
@@ -117,6 +119,7 @@ public class ExamServiceImpl implements ExamService {
                            QuestionQueryFacade questionQueryFacade,
                            ClassQueryFacade classQueryFacade,
                            UserAccountFacade userAccountFacade,
+                           CourseQueryFacade courseQueryFacade,
                            ObjectMapper objectMapper) {
         this.examMapper = examMapper;
         this.examClassMapper = examClassMapper;
@@ -126,6 +129,7 @@ public class ExamServiceImpl implements ExamService {
         this.questionQueryFacade = questionQueryFacade;
         this.classQueryFacade = classQueryFacade;
         this.userAccountFacade = userAccountFacade;
+        this.courseQueryFacade = courseQueryFacade;
         this.objectMapper = objectMapper;
     }
 
@@ -133,12 +137,17 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ExamListItemResponse> listExams(Long teacherId, String courseName, String status, String keyword) {
+    public List<ExamListItemResponse> listExams(Long teacherId, String courseName, String status, String keyword,
+                                                String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
         ExamStatus statusFilter = parseExamStatus(status);
         String course = StringUtils.hasText(courseName) ? courseName.trim() : null;
         String kw = StringUtils.hasText(keyword) ? keyword.trim() : null;
-        LambdaQueryWrapper<Exam> query = Wrappers.<Exam>lambdaQuery()
-                .eq(Exam::getCreatedBy, teacherId)
+        LambdaQueryWrapper<Exam> query = Wrappers.<Exam>lambdaQuery();
+        if (!admin) {
+            query.eq(Exam::getCreatedBy, teacherId);
+        }
+        query
                 .eq(course != null, Exam::getCourseName, course)
                 .like(kw != null, Exam::getName, kw)
                 .orderByDesc(Exam::getStartTime)
@@ -152,7 +161,6 @@ public class ExamServiceImpl implements ExamService {
         if (exams.isEmpty()) {
             return List.of();
         }
-
         List<Long> examIds = exams.stream().map(Exam::getId).collect(Collectors.toList());
         List<ExamClass> examClasses = examClassMapper.selectList(
                 Wrappers.<ExamClass>lambdaQuery().in(ExamClass::getExamId, examIds));
@@ -213,14 +221,17 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     @Transactional
-    public ExamDetailResponse createExam(Long teacherId, ExamCreateRequest request) {
-        NormalizedExamData data = validateExamPayload(teacherId, request.name(), request.courseName(),
+    public ExamDetailResponse createExam(Long teacherId, ExamCreateRequest request, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        String course = request.courseName().trim();
+        requireVisibleCourseName(course, teacherId, operatorRole);
+        NormalizedExamData data = validateExamPayload(admin, teacherId, request.name(), course,
                 request.startTime(), request.endTime(), request.classIds(), request.questions());
-        requireUniqueExamName(teacherId, data.courseName(), data.name(), null);
+        requireUniqueExamName(teacherId, course, data.name(), null);
 
         Exam exam = new Exam();
         exam.setName(data.name());
-        exam.setCourseName(data.courseName());
+        exam.setCourseName(course);
         exam.setDurationMinutes(request.durationMinutes());
         exam.setStartTime(request.startTime());
         exam.setEndTime(request.endTime());
@@ -237,21 +248,26 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     @Transactional(readOnly = true)
-    public ExamDetailResponse getExam(Long teacherId, Long examId) {
-        return buildDetail(requireOwnedExam(teacherId, examId));
+    public ExamDetailResponse getExam(Long teacherId, Long examId, String operatorRole) {
+        Exam exam = requireOwnedExam(teacherId, examId, operatorRole);
+        return buildDetail(exam);
     }
 
     @Override
     @Transactional
-    public ExamDetailResponse updateExam(Long teacherId, Long examId, ExamUpdateRequest request) {
-        Exam exam = requireOwnedExam(teacherId, examId);
+    public ExamDetailResponse updateExam(Long teacherId, Long examId, ExamUpdateRequest request,
+                                         String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        Exam exam = requireOwnedExam(teacherId, examId, operatorRole);
         requireEditable(exam, "修改");
-        NormalizedExamData data = validateExamPayload(teacherId, request.name(), request.courseName(),
+        String course = request.courseName().trim();
+        requireVisibleCourseName(course, teacherId, operatorRole);
+        NormalizedExamData data = validateExamPayload(admin, teacherId, request.name(), course,
                 request.startTime(), request.endTime(), request.classIds(), request.questions());
-        requireUniqueExamName(teacherId, data.courseName(), data.name(), examId);
+        requireUniqueExamName(exam.getCreatedBy(), course, data.name(), examId);
 
         exam.setName(data.name());
-        exam.setCourseName(data.courseName());
+        exam.setCourseName(course);
         exam.setDurationMinutes(request.durationMinutes());
         exam.setStartTime(request.startTime());
         exam.setEndTime(request.endTime());
@@ -269,8 +285,8 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     @Transactional
-    public void deleteExam(Long teacherId, Long examId) {
-        Exam exam = requireOwnedExam(teacherId, examId);
+    public void deleteExam(Long teacherId, Long examId, String operatorRole) {
+        Exam exam = requireOwnedExam(teacherId, examId, operatorRole);
         requireEditable(exam, "删除");
         examClassMapper.delete(Wrappers.<ExamClass>lambdaQuery().eq(ExamClass::getExamId, examId));
         examQuestionMapper.delete(Wrappers.<ExamQuestion>lambdaQuery().eq(ExamQuestion::getExamId, examId));
@@ -283,8 +299,8 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SubmissionListItemResponse> listSubmissions(Long teacherId, Long examId) {
-        requireOwnedExam(teacherId, examId);
+    public List<SubmissionListItemResponse> listSubmissions(Long teacherId, Long examId, String operatorRole) {
+        requireOwnedExam(teacherId, examId, operatorRole);
         List<ExamSubmission> submissions = examSubmissionMapper.selectList(
                 Wrappers.<ExamSubmission>lambdaQuery()
                         .eq(ExamSubmission::getExamId, examId)
@@ -329,17 +345,18 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     @Transactional(readOnly = true)
-    public SubmissionDetailResponse getSubmission(Long teacherId, Long submissionId) {
+    public SubmissionDetailResponse getSubmission(Long teacherId, Long submissionId, String operatorRole) {
         ExamSubmission submission = requireSubmission(submissionId);
-        Exam exam = requireOwnedExam(teacherId, submission.getExamId());
+        Exam exam = requireOwnedExam(teacherId, submission.getExamId(), operatorRole);
         return buildSubmissionDetail(exam, submission);
     }
 
     @Override
     @Transactional
-    public SubmissionDetailResponse gradeSubmission(Long teacherId, Long submissionId, GradeRequest request) {
+    public SubmissionDetailResponse gradeSubmission(Long teacherId, Long submissionId, GradeRequest request,
+                                                   String operatorRole) {
         ExamSubmission submission = requireSubmission(submissionId);
-        Exam exam = requireOwnedExam(teacherId, submission.getExamId());
+        Exam exam = requireOwnedExam(teacherId, submission.getExamId(), operatorRole);
 
         List<ExamQuestion> examQuestions = loadExamQuestions(exam.getId());
         Map<Long, QuestionBrief> briefs = loadQuestionBriefs(examQuestions);
@@ -404,8 +421,8 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     @Transactional(readOnly = true)
-    public ExamAnalysisResponse getAnalysis(Long teacherId, Long examId) {
-        Exam exam = requireOwnedExam(teacherId, examId);
+    public ExamAnalysisResponse getAnalysis(Long teacherId, Long examId, String operatorRole) {
+        Exam exam = requireOwnedExam(teacherId, examId, operatorRole);
         List<ExamQuestion> examQuestions = loadExamQuestions(examId);
         Map<Long, QuestionBrief> briefs = loadQuestionBriefs(examQuestions);
         BigDecimal fullScore = examQuestions.stream()
@@ -760,12 +777,13 @@ public class ExamServiceImpl implements ExamService {
     ) {
     }
 
-    private Exam requireOwnedExam(Long teacherId, Long examId) {
+    private Exam requireOwnedExam(Long teacherId, Long examId, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
         Exam exam = examMapper.selectById(examId);
         if (exam == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "考试不存在");
         }
-        if (!Objects.equals(exam.getCreatedBy(), teacherId)) {
+        if (!admin && !Objects.equals(exam.getCreatedBy(), teacherId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能操作自己创建的考试");
         }
         return exam;
@@ -798,6 +816,24 @@ public class ExamServiceImpl implements ExamService {
         return submission;
     }
 
+    private boolean requireManager(Long operatorId, String operatorRole) {
+        if (operatorId == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        if (!"TEACHER".equals(operatorRole) && !"ADMIN".equals(operatorRole)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅教师或管理员可管理考试");
+        }
+        return "ADMIN".equals(operatorRole);
+    }
+
+    private void requireVisibleCourseName(String courseName, Long operatorId, String operatorRole) {
+        boolean visible = courseQueryFacade.listVisibleForStaff(operatorId, operatorRole).stream()
+                .anyMatch(course -> course.name().equals(courseName));
+        if (!visible) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "所属课程不存在或当前账号无权使用");
+        }
+    }
+
     private void requireEditable(Exam exam, String action) {
         ExamStatus status = ExamStatus.of(exam.getStartTime(), exam.getEndTime());
         if (status != ExamStatus.NOT_STARTED) {
@@ -821,7 +857,8 @@ public class ExamServiceImpl implements ExamService {
         }
     }
 
-    private NormalizedExamData validateExamPayload(Long teacherId,
+    private NormalizedExamData validateExamPayload(boolean admin,
+                                                   Long teacherId,
                                                    String name,
                                                    String courseName,
                                                    LocalDateTime startTime,
@@ -847,7 +884,7 @@ public class ExamServiceImpl implements ExamService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "所选题目中有不存在的题目，请刷新后重试");
         }
         for (QuestionBrief brief : briefs) {
-            if (!Objects.equals(brief.createdBy(), teacherId)) {
+            if (!admin && !Objects.equals(brief.createdBy(), teacherId)) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "只能选择自己创建的题目");
             }
         }

@@ -6,6 +6,7 @@ import com.courseplatform.common.api.PageQuery;
 import com.courseplatform.common.api.PageResponse;
 import com.courseplatform.common.exception.BusinessException;
 import com.courseplatform.common.exception.ErrorCode;
+import com.courseplatform.module.course.api.CourseQueryFacade;
 import com.courseplatform.module.question.api.QuestionBrief;
 import com.courseplatform.module.question.api.QuestionQueryFacade;
 import com.courseplatform.module.question.dto.BatchDeleteRequest;
@@ -40,7 +41,6 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,7 +56,8 @@ import java.util.stream.Collectors;
  * 题型和题库管理业务实现（成员 C）。
  *
  * <p>实现课程题型、题型下属题库、题目录入编辑与批量操作，同时作为 QuestionQueryFacade
- * 向 exam 模块提供题目只读查询。所有写操作都在事务内，并校验题型/题库/题目归属当前教师。
+ * 向 exam 模块提供题目只读查询。所有写操作都在事务内，并校验题型/题库/题目归属；
+ * 管理员可跨教师管理全部数据，教师仍只能操作本人创建的数据。
  * 仅非 shell profile 加载。</p>
  */
 @Service
@@ -74,29 +75,30 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
     private final QuestionBankMapper questionBankMapper;
     private final QuestionMapper questionMapper;
     private final ObjectMapper objectMapper;
+    private final CourseQueryFacade courses;
 
     public QuestionServiceImpl(
             QuestionTypeMapper questionTypeMapper,
             QuestionBankMapper questionBankMapper,
             QuestionMapper questionMapper,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            CourseQueryFacade courses
     ) {
         this.questionTypeMapper = questionTypeMapper;
         this.questionBankMapper = questionBankMapper;
         this.questionMapper = questionMapper;
         this.objectMapper = objectMapper;
+        this.courses = courses;
     }
 
     // ==================== 课程选项 ====================
 
     @Override
     @Transactional(readOnly = true)
-    public List<String> listCourses(Long teacherId) {
-        return questionTypeMapper.selectList(Wrappers.<QuestionType>lambdaQuery()
-                        .eq(QuestionType::getCreatedBy, teacherId))
-                .stream()
-                .map(QuestionType::getCourseName)
-                .filter(Objects::nonNull)
+    public List<String> listCourses(Long teacherId, String operatorRole) {
+        requireManager(teacherId, operatorRole);
+        return courses.listVisibleForStaff(teacherId, operatorRole).stream()
+                .map(course -> course.name())
                 .distinct()
                 .sorted()
                 .toList();
@@ -106,11 +108,13 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional(readOnly = true)
-    public List<QuestionTypeResponse> listTypes(Long teacherId, String courseName, String keyword) {
+    public List<QuestionTypeResponse> listTypes(Long teacherId, String courseName, String keyword,
+                                                String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
         String course = trimToNull(courseName);
         String kw = trimToNull(keyword);
         var query = Wrappers.<QuestionType>lambdaQuery()
-                .eq(QuestionType::getCreatedBy, teacherId)
+                .eq(!admin, QuestionType::getCreatedBy, teacherId)
                 .eq(course != null, QuestionType::getCourseName, course);
         if (kw != null) {
             query.and(wrapper -> wrapper
@@ -124,8 +128,10 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional
-    public QuestionTypeResponse createType(Long teacherId, QuestionTypeRequest request) {
+    public QuestionTypeResponse createType(Long teacherId, QuestionTypeRequest request, String operatorRole) {
+        requireManager(teacherId, operatorRole);
         String course = request.courseName().trim();
+        requireVisibleCourseName(course, teacherId, operatorRole);
         String name = request.name().trim();
         requireUniqueTypeName(teacherId, course, name, null);
         QuestionType type = new QuestionType();
@@ -144,11 +150,14 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional
-    public QuestionTypeResponse updateType(Long teacherId, Long typeId, QuestionTypeRequest request) {
-        QuestionType type = requireOwnedType(teacherId, typeId);
+    public QuestionTypeResponse updateType(Long teacherId, Long typeId, QuestionTypeRequest request,
+                                           String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        QuestionType type = requireAccessibleType(teacherId, typeId, admin);
         String course = request.courseName().trim();
+        requireVisibleCourseName(course, teacherId, operatorRole);
         String name = request.name().trim();
-        requireUniqueTypeName(teacherId, course, name, typeId);
+        requireUniqueTypeName(type.getCreatedBy(), course, name, typeId);
         Long bankCount = questionBankMapper.selectCount(
                 Wrappers.<QuestionBank>lambdaQuery().eq(QuestionBank::getQuestionTypeId, typeId));
         if (bankCount != null && bankCount > 0 && !type.getAnswerMode().equals(request.answerMode().name())) {
@@ -168,8 +177,9 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional
-    public void deleteType(Long teacherId, Long typeId) {
-        requireOwnedType(teacherId, typeId);
+    public void deleteType(Long teacherId, Long typeId, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        requireAccessibleType(teacherId, typeId, admin);
         Long bankCount = questionBankMapper.selectCount(
                 Wrappers.<QuestionBank>lambdaQuery().eq(QuestionBank::getQuestionTypeId, typeId));
         if (bankCount != null && bankCount > 0) {
@@ -182,8 +192,9 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional(readOnly = true)
-    public List<QuestionBankResponse> listBanks(Long teacherId, Long typeId) {
-        QuestionType type = requireOwnedType(teacherId, typeId);
+    public List<QuestionBankResponse> listBanks(Long teacherId, Long typeId, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        QuestionType type = requireAccessibleType(teacherId, typeId, admin);
         List<QuestionBank> banks = questionBankMapper.selectList(Wrappers.<QuestionBank>lambdaQuery()
                 .eq(QuestionBank::getQuestionTypeId, typeId)
                 .orderByAsc(QuestionBank::getId));
@@ -192,10 +203,11 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional(readOnly = true)
-    public List<QuestionBankResponse> listBankOptions(Long teacherId, String courseName) {
+    public List<QuestionBankResponse> listBankOptions(Long teacherId, String courseName, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
         String course = trimToNull(courseName);
         List<QuestionType> types = questionTypeMapper.selectList(Wrappers.<QuestionType>lambdaQuery()
-                .eq(QuestionType::getCreatedBy, teacherId)
+                .eq(!admin, QuestionType::getCreatedBy, teacherId)
                 .eq(course != null, QuestionType::getCourseName, course)
                 .orderByAsc(QuestionType::getCourseName)
                 .orderByAsc(QuestionType::getId));
@@ -215,15 +227,18 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional
-    public QuestionBankResponse createBank(Long teacherId, Long typeId, QuestionBankRequest request) {
-        QuestionType type = requireOwnedType(teacherId, typeId);
+    public QuestionBankResponse createBank(Long teacherId, Long typeId, QuestionBankRequest request,
+                                           String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        QuestionType type = requireAccessibleType(teacherId, typeId, admin);
         String name = request.name().trim();
         requireUniqueBankName(typeId, name, null);
         QuestionBank bank = new QuestionBank();
         bank.setQuestionTypeId(typeId);
         bank.setName(name);
         bank.setDescription(trimToNull(request.description()));
-        bank.setCreatedBy(teacherId);
+        // 管理员代管已有题型时，新题库归属题型创建者，教师侧仍可继续维护。
+        bank.setCreatedBy(admin ? type.getCreatedBy() : teacherId);
         try {
             questionBankMapper.insert(bank);
         } catch (DuplicateKeyException ex) {
@@ -234,9 +249,11 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional
-    public QuestionBankResponse updateBank(Long teacherId, Long bankId, QuestionBankRequest request) {
-        QuestionBank bank = requireOwnedBank(teacherId, bankId);
-        QuestionType type = requireOwnedType(teacherId, bank.getQuestionTypeId());
+    public QuestionBankResponse updateBank(Long teacherId, Long bankId, QuestionBankRequest request,
+                                           String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        QuestionBank bank = requireAccessibleBank(teacherId, bankId, admin);
+        QuestionType type = requireAccessibleType(teacherId, bank.getQuestionTypeId(), admin);
         String name = request.name().trim();
         requireUniqueBankName(bank.getQuestionTypeId(), name, bankId);
         bank.setName(name);
@@ -251,8 +268,9 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional
-    public void deleteBank(Long teacherId, Long bankId) {
-        requireOwnedBank(teacherId, bankId);
+    public void deleteBank(Long teacherId, Long bankId, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        requireAccessibleBank(teacherId, bankId, admin);
         Long questionCount = questionMapper.selectCount(
                 Wrappers.<Question>lambdaQuery().eq(Question::getBankId, bankId));
         if (questionCount != null && questionCount > 0) {
@@ -266,18 +284,19 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
     @Override
     @Transactional(readOnly = true)
     public PageResponse<QuestionResponse> listQuestions(
-            Long teacherId, Long bankId, String difficulty, String keyword, long page, long size) {
+            Long teacherId, Long bankId, String difficulty, String keyword, long page, long size,
+            String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
         Difficulty diff = parseDifficulty(difficulty);
         PageQuery pageQuery = new PageQuery(page, size);
         var query = Wrappers.<Question>lambdaQuery();
         if (bankId != null) {
-            requireOwnedBank(teacherId, bankId);
+            requireAccessibleBank(teacherId, bankId, admin);
             query.eq(Question::getBankId, bankId);
-        } else {
+        } else if (!admin) {
             query.eq(Question::getCreatedBy, teacherId);
-            query.eq(diff != null, Question::getDifficulty, diff == null ? null : diff.name());
         }
-        if (bankId != null && diff != null) {
+        if (diff != null) {
             query.eq(Question::getDifficulty, diff.name());
         }
         String kw = trimToNull(keyword);
@@ -289,15 +308,17 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional(readOnly = true)
-    public QuestionResponse getQuestion(Long teacherId, Long questionId) {
-        return toResponses(List.of(requireOwnedQuestion(teacherId, questionId))).get(0);
+    public QuestionResponse getQuestion(Long teacherId, Long questionId, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        return toResponses(List.of(requireAccessibleQuestion(teacherId, questionId, admin))).get(0);
     }
 
     @Override
     @Transactional
-    public QuestionResponse createQuestion(Long teacherId, QuestionRequest request) {
-        QuestionBank bank = requireOwnedBank(teacherId, request.bankId());
-        QuestionType type = requireOwnedType(teacherId, bank.getQuestionTypeId());
+    public QuestionResponse createQuestion(Long teacherId, QuestionRequest request, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        QuestionBank bank = requireAccessibleBank(teacherId, request.bankId(), admin);
+        QuestionType type = requireAccessibleType(teacherId, bank.getQuestionTypeId(), admin);
         PreparedQuestion prepared = prepareAnswer(AnswerMode.valueOf(type.getAnswerMode()), request);
         Question question = new Question();
         question.setBankId(bank.getId());
@@ -306,17 +327,20 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         question.setAnswer(prepared.answer());
         question.setAnalysis(trimToNull(request.analysis()));
         question.setDifficulty(request.difficulty().name());
-        question.setCreatedBy(teacherId);
+        // 题目归属所在题库的创建者；管理员代管时与题库保持同一归属。
+        question.setCreatedBy(bank.getCreatedBy());
         questionMapper.insert(question);
         return toQuestionResponse(questionMapper.selectById(question.getId()), bank, type);
     }
 
     @Override
     @Transactional
-    public QuestionResponse updateQuestion(Long teacherId, Long questionId, QuestionRequest request) {
-        Question question = requireOwnedQuestion(teacherId, questionId);
-        QuestionBank bank = requireOwnedBank(teacherId, request.bankId());
-        QuestionType type = requireOwnedType(teacherId, bank.getQuestionTypeId());
+    public QuestionResponse updateQuestion(Long teacherId, Long questionId, QuestionRequest request,
+                                           String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        Question question = requireAccessibleQuestion(teacherId, questionId, admin);
+        QuestionBank bank = requireAccessibleBank(teacherId, request.bankId(), admin);
+        QuestionType type = requireAccessibleType(teacherId, bank.getQuestionTypeId(), admin);
         PreparedQuestion prepared = prepareAnswer(AnswerMode.valueOf(type.getAnswerMode()), request);
         question.setBankId(bank.getId());
         question.setStem(request.stem().trim());
@@ -324,14 +348,17 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         question.setAnswer(prepared.answer());
         question.setAnalysis(trimToNull(request.analysis()));
         question.setDifficulty(request.difficulty().name());
+        // 管理员把题目改到其他教师的题库时，归属随目标题库转移。
+        question.setCreatedBy(bank.getCreatedBy());
         questionMapper.updateById(question);
         return toQuestionResponse(questionMapper.selectById(questionId), bank, type);
     }
 
     @Override
     @Transactional
-    public void deleteQuestion(Long teacherId, Long questionId) {
-        requireOwnedQuestion(teacherId, questionId);
+    public void deleteQuestion(Long teacherId, Long questionId, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        requireAccessibleQuestion(teacherId, questionId, admin);
         try {
             questionMapper.deleteById(questionId);
         } catch (DataIntegrityViolationException ex) {
@@ -341,8 +368,9 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional
-    public BatchResultResponse batchDelete(Long teacherId, BatchDeleteRequest request) {
-        List<Question> questions = requireOwnedQuestions(teacherId, request.ids());
+    public BatchResultResponse batchDelete(Long teacherId, BatchDeleteRequest request, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        List<Question> questions = requireAccessibleQuestions(teacherId, request.ids(), admin);
         try {
             for (Question question : questions) {
                 questionMapper.deleteById(question.getId());
@@ -355,10 +383,11 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     @Override
     @Transactional
-    public BatchResultResponse batchMove(Long teacherId, BatchMoveRequest request) {
-        List<Question> questions = requireOwnedQuestions(teacherId, request.ids());
-        QuestionBank targetBank = requireOwnedBank(teacherId, request.targetBankId());
-        QuestionType targetType = requireOwnedType(teacherId, targetBank.getQuestionTypeId());
+    public BatchResultResponse batchMove(Long teacherId, BatchMoveRequest request, String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        List<Question> questions = requireAccessibleQuestions(teacherId, request.ids(), admin);
+        QuestionBank targetBank = requireAccessibleBank(teacherId, request.targetBankId(), admin);
+        QuestionType targetType = requireAccessibleType(teacherId, targetBank.getQuestionTypeId(), admin);
         String targetMode = targetType.getAnswerMode();
 
         Map<Long, QuestionBank> currentBanks = loadBanks(questions);
@@ -373,14 +402,17 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         List<Long> ids = questions.stream().map(Question::getId).toList();
         questionMapper.update(null, Wrappers.<Question>lambdaUpdate()
                 .in(Question::getId, ids)
-                .set(Question::getBankId, targetBank.getId()));
+                .set(Question::getBankId, targetBank.getId())
+                .set(Question::getCreatedBy, targetBank.getCreatedBy()));
         return new BatchResultResponse(ids.size());
     }
 
     @Override
     @Transactional
-    public BatchResultResponse batchDifficulty(Long teacherId, BatchDifficultyRequest request) {
-        List<Question> questions = requireOwnedQuestions(teacherId, request.ids());
+    public BatchResultResponse batchDifficulty(Long teacherId, BatchDifficultyRequest request,
+                                               String operatorRole) {
+        boolean admin = requireManager(teacherId, operatorRole);
+        List<Question> questions = requireAccessibleQuestions(teacherId, request.ids(), admin);
         List<Long> ids = questions.stream().map(Question::getId).toList();
         questionMapper.update(null, Wrappers.<Question>lambdaUpdate()
                 .in(Question::getId, ids)
@@ -431,47 +463,47 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     // ==================== 内部辅助 ====================
 
-    private QuestionType requireOwnedType(Long teacherId, Long typeId) {
+    private QuestionType requireAccessibleType(Long teacherId, Long typeId, boolean admin) {
         QuestionType type = typeId == null ? null : questionTypeMapper.selectById(typeId);
         if (type == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "题型不存在");
         }
-        if (!Objects.equals(type.getCreatedBy(), teacherId)) {
+        if (!admin && !Objects.equals(type.getCreatedBy(), teacherId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能操作自己创建的题型");
         }
         return type;
     }
 
-    private QuestionBank requireOwnedBank(Long teacherId, Long bankId) {
+    private QuestionBank requireAccessibleBank(Long teacherId, Long bankId, boolean admin) {
         QuestionBank bank = bankId == null ? null : questionBankMapper.selectById(bankId);
         if (bank == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "题库不存在");
         }
-        if (!Objects.equals(bank.getCreatedBy(), teacherId)) {
+        if (!admin && !Objects.equals(bank.getCreatedBy(), teacherId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能操作自己创建的题库");
         }
         return bank;
     }
 
-    private Question requireOwnedQuestion(Long teacherId, Long questionId) {
+    private Question requireAccessibleQuestion(Long teacherId, Long questionId, boolean admin) {
         Question question = questionId == null ? null : questionMapper.selectById(questionId);
         if (question == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "题目不存在");
         }
-        if (!Objects.equals(question.getCreatedBy(), teacherId)) {
+        if (!admin && !Objects.equals(question.getCreatedBy(), teacherId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能操作自己创建的题目");
         }
         return question;
     }
 
-    private List<Question> requireOwnedQuestions(Long teacherId, List<Long> ids) {
+    private List<Question> requireAccessibleQuestions(Long teacherId, List<Long> ids, boolean admin) {
         List<Long> distinct = ids.stream().distinct().toList();
         List<Question> questions = questionMapper.selectBatchIds(distinct);
         if (questions.size() != distinct.size()) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "部分题目不存在或已被删除");
         }
         for (Question question : questions) {
-            if (!Objects.equals(question.getCreatedBy(), teacherId)) {
+            if (!admin && !Objects.equals(question.getCreatedBy(), teacherId)) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "只能操作自己创建的题目");
             }
         }
@@ -683,6 +715,24 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
 
     private String trimToNull(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private void requireVisibleCourseName(String courseName, Long operatorId, String operatorRole) {
+        boolean visible = courses.listVisibleForStaff(operatorId, operatorRole).stream()
+                .anyMatch(course -> course.name().equals(courseName));
+        if (!visible) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "所属课程不存在或当前账号无权使用");
+        }
+    }
+
+    private boolean requireManager(Long operatorId, String operatorRole) {
+        if (operatorId == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        if (!"TEACHER".equals(operatorRole) && !"ADMIN".equals(operatorRole)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅教师或管理员可管理题型和题库");
+        }
+        return "ADMIN".equals(operatorRole);
     }
 
     /** 按作答方式规范化后的题干选项与答案。 */

@@ -1,6 +1,6 @@
 <!--
   作用：登录后的工作台。
-  展示项目进度与角色可见模块；A 的用户/个人中心、班级管理已标记为真实可用，其余仍为外壳。
+  展示项目进度与角色可见模块；A/B/C 已接入真实业务，仅 D 的知识图谱与实验仍为外壳。
 -->
 <script setup lang="ts">
 import { computed } from 'vue'
@@ -19,10 +19,11 @@ const visibleModules = computed(() =>
     <article class="hero">
       <div class="hero-copy">
         <p class="eyebrow">ONE REPOSITORY · FOUR OWNERS · ONE MACHINE</p>
-        <h2>账号与班级，<br />已经从外壳走到真实业务。</h2>
+        <h2>账号、教学与测评，<br />已经从外壳走到真实业务。</h2>
         <p class="hero-text">
           {{ auth.displayName }}，欢迎回来。当前身份：{{ roleLabels[auth.role] }}。
-          A 线已完成 JWT 认证、个人中心与班级学生管理；其余业务模块仍由 B、C、D 继续实现。
+          A 线已完成账号与班级，B 线已完成课程、作业与 AI 助教，C 线已完成题库与考试；
+          D 线的知识图谱与实验评测仍待实现。不同模块会按角色显示。
         </p>
       </div>
       <div class="hero-art" aria-hidden="true">
@@ -39,8 +40,8 @@ const visibleModules = computed(() =>
     <div class="facts">
       <div class="fact"><strong>09</strong><span>业务功能方向<br />同一课程平台</span></div>
       <div class="fact"><strong>04</strong><span>纵向负责人<br />全栈交付</span></div>
-      <div class="fact accent"><strong>02</strong><span>A 线已落地<br />个人中心 · 班级管理</span></div>
-      <div class="fact"><strong>07</strong><span>其他业务外壳<br />由 B/C/D 继续实现</span></div>
+      <div class="fact accent"><strong>07</strong><span>A/B/C 线已落地<br />账号 · 教学 · 测评</span></div>
+      <div class="fact"><strong>02</strong><span>D 线仍为外壳<br />知识图谱 · 实验评测</span></div>
     </div>
 
     <div class="section-heading">

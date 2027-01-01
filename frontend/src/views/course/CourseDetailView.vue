@@ -44,7 +44,7 @@ onMounted(loadCourse)
   <section class="detail-page" aria-labelledby="course-detail-heading">
     <header class="detail-header">
       <div>
-        <RouterLink class="back-link" :to="{ name: 'course-shell' }">返回我的课程</RouterLink>
+        <RouterLink class="back-link" :to="{ name: 'course-shell' }">返回课程列表</RouterLink>
         <h2 id="course-detail-heading">{{ course?.name ?? '课程详情' }}</h2>
       </div>
       <ElButton v-if="course?.status === 'DRAFT'" type="primary" @click="editing = true">编辑草稿</ElButton>

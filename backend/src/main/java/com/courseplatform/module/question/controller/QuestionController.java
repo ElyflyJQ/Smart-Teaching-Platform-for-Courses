@@ -38,14 +38,14 @@ import java.util.List;
 /**
  * 题型和题库管理接口（成员 C）。
  *
- * <p>作用：教师维护自己创建的课程题型、题型下的题库和题库里的题目，
- * 支持题目分页筛选与批量删除、批量移动、批量改难度。所有数据按 created_by
- * 归属当前登录教师，Service 中再次校验归属。</p>
+ * <p>作用：教师维护自己创建的课程题型、题型下的题库和题库里的题目，管理员可维护全部数据，
+ * 支持题目分页筛选与批量删除、批量移动、批量改难度。数据按 created_by 归属教师，
+ * Service 对教师再次校验归属；管理员按超级管理员口径跨教师管理。</p>
  */
 @Tag(name = "题型和题库管理（C）", description = "课程题型、题库、题目录入编辑及批量操作")
 @RestController
 @RequestMapping("/api/questions")
-@PreAuthorize("hasRole('TEACHER')")
+@PreAuthorize("hasAnyRole('TEACHER', 'ADMIN')")
 @Profile("!shell")
 public class QuestionController {
 
@@ -55,10 +55,10 @@ public class QuestionController {
         this.questionService = questionService;
     }
 
-    @Operation(summary = "当前教师用过的课程名称列表", description = "去重并按名称排序，供课程下拉使用")
+    @Operation(summary = "可用课程名称列表", description = "从课程模块读取：教师返回本人负责的课程名称，管理员返回全部课程名称，供题型筛选和新建题型使用")
     @GetMapping("/courses")
     public ApiResponse<List<String>> listCourses(@AuthenticationPrincipal LoginUser loginUser) {
-        return ApiResponse.success(questionService.listCourses(loginUser.userId()));
+        return ApiResponse.success(questionService.listCourses(loginUser.userId(), loginUser.role()));
     }
 
     @Operation(summary = "题型列表", description = "可按课程、关键词过滤；返回题库数与题目数")
@@ -68,7 +68,8 @@ public class QuestionController {
             @RequestParam(required = false) String keyword,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.listTypes(loginUser.userId(), courseName, keyword));
+        return ApiResponse.success(questionService.listTypes(
+                loginUser.userId(), courseName, keyword, loginUser.role()));
     }
 
     @Operation(summary = "新建题型", description = "同教师同课程下题型名称不能重复")
@@ -78,7 +79,7 @@ public class QuestionController {
             @Valid @RequestBody QuestionTypeRequest request,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.createType(loginUser.userId(), request));
+        return ApiResponse.success(questionService.createType(loginUser.userId(), request, loginUser.role()));
     }
 
     @Operation(summary = "编辑题型", description = "题型下已有题库时不能修改作答方式")
@@ -88,7 +89,8 @@ public class QuestionController {
             @Valid @RequestBody QuestionTypeRequest request,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.updateType(loginUser.userId(), typeId, request));
+        return ApiResponse.success(questionService.updateType(
+                loginUser.userId(), typeId, request, loginUser.role()));
     }
 
     @Operation(summary = "删除题型", description = "题型下还有题库时不能删除")
@@ -97,7 +99,7 @@ public class QuestionController {
             @PathVariable Long typeId,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        questionService.deleteType(loginUser.userId(), typeId);
+        questionService.deleteType(loginUser.userId(), typeId, loginUser.role());
         return ApiResponse.success(null);
     }
 
@@ -107,7 +109,7 @@ public class QuestionController {
             @PathVariable Long typeId,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.listBanks(loginUser.userId(), typeId));
+        return ApiResponse.success(questionService.listBanks(loginUser.userId(), typeId, loginUser.role()));
     }
 
     @Operation(summary = "在题型下新建题库", description = "同题型下题库名称不能重复")
@@ -118,16 +120,18 @@ public class QuestionController {
             @Valid @RequestBody QuestionBankRequest request,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.createBank(loginUser.userId(), typeId, request));
+        return ApiResponse.success(questionService.createBank(
+                loginUser.userId(), typeId, request, loginUser.role()));
     }
 
-    @Operation(summary = "当前教师全部题库", description = "可按课程过滤，供批量移动题目的目标题库下拉使用")
+    @Operation(summary = "当前账号可见的全部题库", description = "可按课程过滤，供批量移动题目和考试组卷使用")
     @GetMapping("/banks/options")
     public ApiResponse<List<QuestionBankResponse>> listBankOptions(
             @RequestParam(required = false) String courseName,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.listBankOptions(loginUser.userId(), courseName));
+        return ApiResponse.success(questionService.listBankOptions(
+                loginUser.userId(), courseName, loginUser.role()));
     }
 
     @Operation(summary = "编辑题库")
@@ -137,7 +141,8 @@ public class QuestionController {
             @Valid @RequestBody QuestionBankRequest request,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.updateBank(loginUser.userId(), bankId, request));
+        return ApiResponse.success(questionService.updateBank(
+                loginUser.userId(), bankId, request, loginUser.role()));
     }
 
     @Operation(summary = "删除题库", description = "题库下还有题目时不能删除")
@@ -146,7 +151,7 @@ public class QuestionController {
             @PathVariable Long bankId,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        questionService.deleteBank(loginUser.userId(), bankId);
+        questionService.deleteBank(loginUser.userId(), bankId, loginUser.role());
         return ApiResponse.success(null);
     }
 
@@ -162,7 +167,8 @@ public class QuestionController {
     ) {
         PageQuery pageQuery = new PageQuery(page, size);
         return ApiResponse.success(questionService.listQuestions(
-                loginUser.userId(), bankId, difficulty, keyword, pageQuery.page(), pageQuery.size()));
+                loginUser.userId(), bankId, difficulty, keyword, pageQuery.page(), pageQuery.size(),
+                loginUser.role()));
     }
 
     @Operation(summary = "题目详情", description = "含选项、答案与解析")
@@ -171,7 +177,7 @@ public class QuestionController {
             @PathVariable Long questionId,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.getQuestion(loginUser.userId(), questionId));
+        return ApiResponse.success(questionService.getQuestion(loginUser.userId(), questionId, loginUser.role()));
     }
 
     @Operation(summary = "新建题目", description = "选项与答案按题型作答方式校验并规范化")
@@ -181,7 +187,7 @@ public class QuestionController {
             @Valid @RequestBody QuestionRequest request,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.createQuestion(loginUser.userId(), request));
+        return ApiResponse.success(questionService.createQuestion(loginUser.userId(), request, loginUser.role()));
     }
 
     @Operation(summary = "编辑题目")
@@ -191,7 +197,8 @@ public class QuestionController {
             @Valid @RequestBody QuestionRequest request,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.updateQuestion(loginUser.userId(), questionId, request));
+        return ApiResponse.success(questionService.updateQuestion(
+                loginUser.userId(), questionId, request, loginUser.role()));
     }
 
     @Operation(summary = "删除题目", description = "已被考试引用时不能删除")
@@ -200,7 +207,7 @@ public class QuestionController {
             @PathVariable Long questionId,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        questionService.deleteQuestion(loginUser.userId(), questionId);
+        questionService.deleteQuestion(loginUser.userId(), questionId, loginUser.role());
         return ApiResponse.success(null);
     }
 
@@ -210,7 +217,7 @@ public class QuestionController {
             @Valid @RequestBody BatchDeleteRequest request,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.batchDelete(loginUser.userId(), request));
+        return ApiResponse.success(questionService.batchDelete(loginUser.userId(), request, loginUser.role()));
     }
 
     @Operation(summary = "批量移动题目", description = "只能移动到本人名下且作答方式相同的题库")
@@ -219,7 +226,7 @@ public class QuestionController {
             @Valid @RequestBody BatchMoveRequest request,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.batchMove(loginUser.userId(), request));
+        return ApiResponse.success(questionService.batchMove(loginUser.userId(), request, loginUser.role()));
     }
 
     @Operation(summary = "批量修改题目难度")
@@ -228,6 +235,7 @@ public class QuestionController {
             @Valid @RequestBody BatchDifficultyRequest request,
             @AuthenticationPrincipal LoginUser loginUser
     ) {
-        return ApiResponse.success(questionService.batchDifficulty(loginUser.userId(), request));
+        return ApiResponse.success(questionService.batchDifficulty(
+                loginUser.userId(), request, loginUser.role()));
     }
 }

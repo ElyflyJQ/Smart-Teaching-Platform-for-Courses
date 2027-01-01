@@ -98,7 +98,7 @@ onMounted(load)
     <form v-else class="assignment-stack" aria-label="作业设置" :aria-busy="saving" @submit.prevent="save">
       <div class="assignment-field">
         <label for="assignment-edit-course">课程（必选）</label>
-        <ElSelect id="assignment-edit-course" v-model="courseId" filterable placeholder="选择本人课程"
+        <ElSelect id="assignment-edit-course" v-model="courseId" filterable placeholder="选择课程"
           :disabled="saving || hasSubmissions" @change="classId = null">
           <ElOption v-for="item in options?.courses" :key="item.id" :label="item.name" :value="item.id" />
         </ElSelect>

@@ -27,12 +27,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 课程管理接口（成员 B）。 */
+/** 课程管理接口（成员 B）：教师管理本人课程，管理员可管理全部课程。 */
 @Tag(name = "课程管理（B）")
 @RestController
 @RequestMapping("/api/courses")
 @Profile("!shell")
-@PreAuthorize("hasRole('TEACHER')")
+@PreAuthorize("hasAnyRole('TEACHER', 'ADMIN')")
 public class CourseController {
 
     private final CourseService courseService;
@@ -41,7 +41,7 @@ public class CourseController {
         this.courseService = courseService;
     }
 
-    @Operation(summary = "教师的课程列表", description = "只查询当前教师自己的课程；支持按课程名搜索，按创建先后倒序分页。")
+    @Operation(summary = "课程列表", description = "教师查询自己的课程，管理员查询全部课程；支持按课程名搜索，按创建先后倒序分页。")
     @GetMapping
     public ApiResponse<PageResponse<CourseListItemResponse>> listMyCourses(
             @RequestParam(defaultValue = "1") int page,
@@ -53,7 +53,7 @@ public class CourseController {
                 new PageQuery(page, size), keyword, loginUser.userId(), loginUser.role()));
     }
 
-    @Operation(summary = "教师的课程详情", description = "仅可查询自己的课程；查不到时返回 404。")
+    @Operation(summary = "课程详情", description = "教师仅可查询自己的课程，管理员可查询全部课程；查不到时返回 404。")
     @GetMapping("/{id}")
     public ApiResponse<CourseDetailResponse> getMyCourse(
             @PathVariable("id") long courseId,
@@ -82,7 +82,7 @@ public class CourseController {
         return ApiResponse.success(courseService.createDraft(request, loginUser.userId(), loginUser.role()));
     }
 
-    @Operation(summary = "流转课程状态", description = "只支持草稿发布和已发布课程归档。")
+    @Operation(summary = "流转课程状态", description = "只支持草稿发布和已发布课程归档；管理员可流转任意课程。")
     @PutMapping("/{id}/status")
     public ApiResponse<CourseListItemResponse> changeStatus(
             @PathVariable("id") long courseId,
@@ -92,7 +92,7 @@ public class CourseController {
         return ApiResponse.success(courseService.changeStatus(courseId, request.status(), loginUser.userId(), loginUser.role()));
     }
 
-    @Operation(summary = "删除课程", description = "只允许删除自己的课程，存在作业或考试关联时拒绝。")
+    @Operation(summary = "删除课程", description = "教师只能删除自己的课程，管理员可删除任意课程；存在作业或考试关联时拒绝。")
     @DeleteMapping("/{id}")
     public ApiResponse<Void> deleteCourse(
             @PathVariable("id") long courseId, @AuthenticationPrincipal LoginUser loginUser

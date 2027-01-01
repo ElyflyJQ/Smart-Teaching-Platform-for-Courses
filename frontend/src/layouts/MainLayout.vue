@@ -101,8 +101,8 @@ function logout() {
       <div class="sidebar-foot">
         <span class="status-light"></span>
         <div>
-          <strong>v0.2.0 · A 线可用</strong>
-          <small>JWT 认证 · 班级学生管理</small>
+          <strong>v0.3.0 · A/B/C 线可用</strong>
+          <small>账号班级 · 教学作业 · 题库考试</small>
         </div>
       </div>
     </aside>

@@ -105,7 +105,7 @@ onMounted(() => {
     <header class="assignment-header">
       <div>
         <h2 id="assignment-heading">作业管理</h2>
-        <p class="assignment-muted">{{ props.teacher ? '创建、编辑并批改本人课程的作业。' : '查看本班作业、提交文本并查看反馈。' }}</p>
+        <p class="assignment-muted">{{ props.teacher ? '创建、编辑并批改课程作业，管理员可管理全部课程作业。' : '查看本班作业、提交文本并查看反馈。' }}</p>
       </div>
       <ElButton v-if="teacher" type="primary" @click="editorOpen = true">新建作业</ElButton>
     </header>

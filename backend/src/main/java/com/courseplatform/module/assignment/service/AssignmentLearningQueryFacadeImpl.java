@@ -10,6 +10,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
+
 @Service
 @Profile("!shell")
 public class AssignmentLearningQueryFacadeImpl implements AssignmentLearningQueryFacade {
@@ -31,6 +33,27 @@ public class AssignmentLearningQueryFacadeImpl implements AssignmentLearningQuer
         // 与作业详情复用同一课班成员校验。
         if (!scopes.studentCanAccess(item.getCourseId(), item.getClassId(), studentId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权查看该作业");
+        }
+        return new AssignmentLearningContext(item.getId(), item.getCourseId(),
+                item.getTitle(), item.getRequirement(), item.getDeadline());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AssignmentLearningContext requireVisibleForStaff(long assignmentId, long operatorId, String operatorRole) {
+        var item = assignments.selectById(assignmentId);
+        if (item == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "作业不存在");
+        }
+        boolean admin = "ADMIN".equals(operatorRole);
+        if (!admin) {
+            Long owner = scopes.findCourseOwner(item.getCourseId());
+            if (owner == null) {
+                throw new BusinessException(ErrorCode.NOT_FOUND, "课程不存在");
+            }
+            if (!"TEACHER".equals(operatorRole) || !Objects.equals(owner, operatorId)) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "无权查看该作业");
+            }
         }
         return new AssignmentLearningContext(item.getId(), item.getCourseId(),
                 item.getTitle(), item.getRequirement(), item.getDeadline());

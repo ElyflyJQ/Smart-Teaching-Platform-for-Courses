@@ -57,10 +57,12 @@ public class CourseServiceImpl implements CourseService {
     public PageResponse<CourseListItemResponse> listMyCourses(
             PageQuery pageQuery, String keyword, Long operatorId, String operatorRole
     ) {
-        requireTeacher(operatorId, operatorRole);
+        boolean admin = requireTeacher(operatorId, operatorRole);
         var query = Wrappers.<Course>lambdaQuery()
-                .select(Course::getId, Course::getName, Course::getStatus)
-                .eq(Course::getTeacherId, operatorId);
+                .select(Course::getId, Course::getName, Course::getStatus);
+        if (!admin) {
+            query.eq(Course::getTeacherId, operatorId);
+        }
         if (keyword != null && !keyword.isBlank()) {
             String term = keyword.strip();
             if (term.length() > 100) {
@@ -81,9 +83,9 @@ public class CourseServiceImpl implements CourseService {
     @Override
     @Transactional(readOnly = true)
     public CourseDetailResponse getMyCourse(long courseId, Long operatorId, String operatorRole) {
-        requireTeacher(operatorId, operatorRole);
+        boolean admin = requireTeacher(operatorId, operatorRole);
         requireValidCourseId(courseId);
-        return toDetail(requireOwnedCourse(courseId, operatorId, false));
+        return toDetail(requireOwnedCourse(courseId, operatorId, admin, false));
     }
 
     @Override
@@ -91,25 +93,28 @@ public class CourseServiceImpl implements CourseService {
     public CourseDetailResponse updateDraft(
             long courseId, CourseDraftRequest request, Long operatorId, String operatorRole
     ) {
-        requireTeacher(operatorId, operatorRole);
+        boolean admin = requireTeacher(operatorId, operatorRole);
         requireValidCourseId(courseId);
 
-        Course course = requireOwnedCourse(courseId, operatorId, true);
+        Course course = requireOwnedCourse(courseId, operatorId, admin, true);
         if (!Course.STATUS_DRAFT.equals(course.getStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "只有草稿课程可以编辑");
         }
         // 课程行已加锁，与发布、归档、删除串行；重复保存相同字段也允许成功。
-        courseMapper.update(null, Wrappers.<Course>lambdaUpdate()
+        var update = Wrappers.<Course>lambdaUpdate()
                 .set(Course::getName, request.name().strip())
                 .set(Course::getOutline, normalizeOptional(request.outline()))
                 .set(Course::getIntroHtml, cleanSubmittedIntro(request.introHtml()))
-                .eq(Course::getId, courseId)
-                .eq(Course::getTeacherId, operatorId));
+                .eq(Course::getId, courseId);
+        if (!admin) {
+            update.eq(Course::getTeacherId, operatorId);
+        }
+        courseMapper.update(null, update);
         // 未传 classIds 保留现有关联，传空数组则解绑全部班级。
         if (request.classIds() != null) {
             replaceClassLinks(courseId, request.classIds());
         }
-        return toDetail(requireOwnedCourse(courseId, operatorId, false));
+        return toDetail(requireOwnedCourse(courseId, operatorId, admin, false));
     }
 
     @Override
@@ -131,9 +136,9 @@ public class CourseServiceImpl implements CourseService {
     @Override
     @Transactional
     public CourseListItemResponse changeStatus(long courseId, String targetStatus, Long operatorId, String operatorRole) {
-        requireTeacher(operatorId, operatorRole);
+        boolean admin = requireTeacher(operatorId, operatorRole);
         requireValidCourseId(courseId);
-        Course course = requireOwnedCourse(courseId, operatorId, true);
+        Course course = requireOwnedCourse(courseId, operatorId, admin, true);
         if (targetStatus == null || !STATUSES.contains(targetStatus)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "未知课程状态");
         }
@@ -145,37 +150,44 @@ public class CourseServiceImpl implements CourseService {
         if (!allowed) {
             throw new BusinessException(ErrorCode.CONFLICT, "只允许草稿发布、已发布课程归档，不支持跳过或回退状态");
         }
-        courseMapper.update(null, Wrappers.<Course>lambdaUpdate()
+        var update = Wrappers.<Course>lambdaUpdate()
                 .set(Course::getStatus, targetStatus)
-                .eq(Course::getId, courseId)
-                .eq(Course::getTeacherId, operatorId));
+                .eq(Course::getId, courseId);
+        if (!admin) {
+            update.eq(Course::getTeacherId, operatorId);
+        }
+        courseMapper.update(null, update);
         return new CourseListItemResponse(course.getId(), course.getName(), targetStatus);
     }
 
     @Override
     @Transactional
     public void deleteCourse(long courseId, Long operatorId, String operatorRole) {
-        requireTeacher(operatorId, operatorRole);
+        boolean admin = requireTeacher(operatorId, operatorRole);
         requireValidCourseId(courseId);
-        requireOwnedCourse(courseId, operatorId, true);
+        requireOwnedCourse(courseId, operatorId, admin, true);
         if (historyReader.read(courseId).hasReferences()) {
             throw new BusinessException(ErrorCode.CONFLICT, "课程已关联作业或考试，不能删除");
         }
         try {
             // course_class 已配置随课程删除，不修改班级本身。
-            courseMapper.delete(Wrappers.<Course>lambdaQuery()
-                    .eq(Course::getId, courseId)
-                    .eq(Course::getTeacherId, operatorId));
+            var delete = Wrappers.<Course>lambdaQuery().eq(Course::getId, courseId);
+            if (!admin) {
+                delete.eq(Course::getTeacherId, operatorId);
+            }
+            courseMapper.delete(delete);
         } catch (DataIntegrityViolationException ex) {
             // 将来接入下游时，数据库也应阻止删除仍被引用的课程。
             throw new BusinessException(ErrorCode.CONFLICT, "课程仍被其他数据引用，不能删除");
         }
     }
 
-    private Course requireOwnedCourse(long courseId, Long operatorId, boolean lockForUpdate) {
+    private Course requireOwnedCourse(long courseId, Long operatorId, boolean admin, boolean lockForUpdate) {
         var query = Wrappers.<Course>lambdaQuery()
-                .eq(Course::getId, courseId)
-                .eq(Course::getTeacherId, operatorId);
+                .eq(Course::getId, courseId);
+        if (!admin) {
+            query.eq(Course::getTeacherId, operatorId);
+        }
         if (lockForUpdate) {
             query.last("FOR UPDATE");
         }
@@ -264,12 +276,13 @@ public class CourseServiceImpl implements CourseService {
         }
     }
 
-    private void requireTeacher(Long operatorId, String operatorRole) {
+    private boolean requireTeacher(Long operatorId, String operatorRole) {
         if (operatorId == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-        if (!"TEACHER".equals(operatorRole)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "仅教师可管理课程");
+        if (!"TEACHER".equals(operatorRole) && !"ADMIN".equals(operatorRole)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅教师或管理员可管理课程");
         }
+        return "ADMIN".equals(operatorRole);
     }
 }

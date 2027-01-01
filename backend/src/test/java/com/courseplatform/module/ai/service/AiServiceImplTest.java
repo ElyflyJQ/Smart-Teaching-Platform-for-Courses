@@ -38,6 +38,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class AiServiceImplTest {
     private static final LoginUser STUDENT = new LoginUser(11L, "student", "STUDENT");
     private static final LoginUser OTHER = new LoginUser(12L, "other", "STUDENT");
+    private static final LoginUser TEACHER = new LoginUser(13L, "teacher", "TEACHER");
+    private static final LoginUser OTHER_TEACHER = new LoginUser(14L, "other_teacher", "TEACHER");
+    private static final LoginUser ADMIN = new LoginUser(1L, "admin", "ADMIN");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 31, 12, 0);
     private static final long COURSE = 61L;
     private static final long ASSIGNMENT = 71L;
@@ -86,15 +89,51 @@ class AiServiceImplTest {
         }
         default -> throw new AssertionError(method);
     });
-    private final AssignmentLearningQueryFacade assignments = (id, student) -> {
-        if (id != ASSIGNMENT) throw new BusinessException(ErrorCode.NOT_FOUND);
-        if (!assignmentVisible || student != STUDENT.userId()) throw new BusinessException(ErrorCode.FORBIDDEN);
-        return new AssignmentLearningContext(id, COURSE, "事务作业", "说明隔离与回滚", NOW);
+    private final AssignmentLearningQueryFacade assignments = new AssignmentLearningQueryFacade() {
+        @Override
+        public AssignmentLearningContext requireVisibleForStudent(long id, long studentId) {
+            if (id != ASSIGNMENT) throw new BusinessException(ErrorCode.NOT_FOUND);
+            if (!assignmentVisible || studentId != STUDENT.userId()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN);
+            }
+            return assignmentContext(id);
+        }
+
+        @Override
+        public AssignmentLearningContext requireVisibleForStaff(long id, long operatorId, String operatorRole) {
+            if (id != ASSIGNMENT) throw new BusinessException(ErrorCode.NOT_FOUND);
+            if (!assignmentVisible || (!"ADMIN".equals(operatorRole)
+                    && (!"TEACHER".equals(operatorRole) || operatorId != TEACHER.userId()))) {
+                throw new BusinessException(ErrorCode.FORBIDDEN);
+            }
+            return assignmentContext(id);
+        }
     };
-    private final CourseQueryFacade courses = (id, student) -> {
-        if (id != COURSE) throw new BusinessException(ErrorCode.NOT_FOUND);
-        if (!courseVisible || student != STUDENT.userId()) throw new BusinessException(ErrorCode.FORBIDDEN);
-        return new CourseLearningContext(id, "数据库");
+    private final CourseQueryFacade courses = new CourseQueryFacade() {
+        @Override
+        public CourseLearningContext requireVisibleForStudent(long id, long studentId) {
+            if (id != COURSE) throw new BusinessException(ErrorCode.NOT_FOUND);
+            if (!courseVisible || studentId != STUDENT.userId()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN);
+            }
+            return new CourseLearningContext(id, "数据库");
+        }
+
+        @Override
+        public CourseLearningContext requireVisibleForStaff(long id, long operatorId, String operatorRole) {
+            if (id != COURSE) throw new BusinessException(ErrorCode.NOT_FOUND);
+            if (!courseVisible || (!"ADMIN".equals(operatorRole)
+                    && (!"TEACHER".equals(operatorRole) || operatorId != TEACHER.userId()))) {
+                throw new BusinessException(ErrorCode.FORBIDDEN);
+            }
+            return new CourseLearningContext(id, "数据库");
+        }
+
+        @Override
+        public List<CourseLearningContext> listVisibleForStaff(long operatorId, String operatorRole) {
+            return List.of();
+        }
+
     };
     private final LlmClient model = prompt -> {
         assertEquals(writesStarted, commits + rollbacks, "模型调用不占用写事务");
@@ -176,12 +215,11 @@ class AiServiceImplTest {
     }
 
     @Test
-    void rejectsTeachersAndUnavailableCourseOrAssignmentBeforeCallingModel() {
+    void rejectsUnavailableCourseOrAssignmentBeforeCallingModel() {
         courseVisible = false;
         assignmentVisible = false;
-        var teacher = new LoginUser(13L, "teacher", "TEACHER");
-        assertEquals(ErrorCode.FORBIDDEN,
-                assertThrows(BusinessException.class, () -> service.list(PageQuery.defaults(), teacher)).getErrorCode());
+        // AI 会话列表只读取当前账号自己的数据，不依赖课程上下文，因此教师可以正常进入。
+        assertEquals(0, service.list(PageQuery.defaults(), TEACHER).total());
         assertEquals(ErrorCode.FORBIDDEN, assertThrows(BusinessException.class,
                 () -> service.create(new AiConversationRequest(COURSE, null, null), STUDENT)).getErrorCode());
         assertEquals(ErrorCode.FORBIDDEN,
@@ -190,6 +228,30 @@ class AiServiceImplTest {
                 assertThrows(BusinessException.class, () -> service.analyze(999L, STUDENT)).getErrorCode());
         assertTrue(prompts.isEmpty());
         assertTrue(rows.isEmpty());
+    }
+
+    @Test
+    void teacherAndAdminCanUseAssistantAndBindOnlyAuthorizedContext() {
+        var teacherCourse = service.create(new AiConversationRequest(COURSE, null, null), TEACHER);
+        var teacherAssignment = service.create(new AiConversationRequest(null, ASSIGNMENT, null), TEACHER);
+        var adminCourse = service.create(new AiConversationRequest(COURSE, null, null), ADMIN);
+        var adminAssignment = service.create(new AiConversationRequest(null, ASSIGNMENT, null), ADMIN);
+
+        assertEquals(COURSE, teacherCourse.conversation().courseId());
+        assertEquals(ASSIGNMENT, teacherAssignment.conversation().assignmentId());
+        assertEquals("作业问答：事务作业", teacherAssignment.conversation().title());
+        assertEquals(2, service.list(PageQuery.defaults(), TEACHER).total());
+        assertEquals(2, service.list(PageQuery.defaults(), ADMIN).total());
+        assertEquals(COURSE, adminCourse.conversation().courseId());
+        assertEquals(ASSIGNMENT, adminAssignment.conversation().assignmentId());
+        // 管理员能使用自己的会话，但不能借管理员身份读取教师本人的聊天记录。
+        assertEquals(ErrorCode.NOT_FOUND, assertThrows(BusinessException.class,
+                () -> service.detail(teacherCourse.conversation().id(), ADMIN)).getErrorCode());
+        // 普通教师不能绑定其他教师的课程作为 AI 上下文。
+        assertEquals(ErrorCode.FORBIDDEN, assertThrows(BusinessException.class,
+                () -> service.create(new AiConversationRequest(COURSE, null, null), OTHER_TEACHER))
+                .getErrorCode());
+        assertTrue(prompts.isEmpty());
     }
 
     @Test
@@ -248,6 +310,10 @@ class AiServiceImplTest {
     private List<AiMessage> forOwner(long id, long studentId) {
         if (findOwned(id, studentId) == null) throw new AssertionError("读取了非本人消息");
         return stored.stream().filter(item -> item.getConversationId() == id).toList();
+    }
+
+    private static AssignmentLearningContext assignmentContext(long id) {
+        return new AssignmentLearningContext(id, COURSE, "事务作业", "说明隔离与回滚", NOW);
     }
 
     private static <T> T stub(Class<T> type, BiFunction<String, Object[], Object> handler) {

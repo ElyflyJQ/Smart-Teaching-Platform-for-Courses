@@ -18,15 +18,14 @@ const assignmentId = computed(() => {
 </script>
 
 <template>
-  <template v-if="auth.hasRole('TEACHER', 'STUDENT')">
+  <template v-if="auth.hasRole('TEACHER', 'STUDENT', 'ADMIN')">
     <AssignmentDetailView
       v-if="showDetail"
       :key="assignmentId ?? 'invalid'"
       :assignment-id="assignmentId"
-      :teacher="auth.hasRole('TEACHER')"
+      :teacher="auth.hasRole('TEACHER', 'ADMIN')"
     />
-    <AssignmentListView v-else :teacher="auth.hasRole('TEACHER')" />
+    <AssignmentListView v-else :teacher="auth.hasRole('TEACHER', 'ADMIN')" />
   </template>
-  <ElResult v-else icon="warning" title="无权访问作业管理" sub-title="此模块仅向教师和学生开放。" />
+  <ElResult v-else icon="warning" title="无权访问作业管理" sub-title="此模块仅向教师、学生和管理员开放。" />
 </template>
-

@@ -63,13 +63,15 @@ public class AssignmentServiceImpl implements AssignmentService {
     public PageResponse<AssignmentListItemResponse> list(PageQuery page, Long courseId, Long classId,
             AssignmentStatus status, AssignmentSubmissionStatus submissionStatus, LoginUser operator) {
         boolean teacher = isTeacher(operator);
+        boolean admin = isAdmin(operator);
         if (courseId != null) {
             requirePositive(courseId, "课程");
         }
         if (classId != null) {
             requirePositive(classId, "班级");
         }
-        var search = new AssignmentSearch(operator.userId(), teacher, courseId, classId, status, submissionStatus, now());
+        var search = new AssignmentSearch(operator.userId(), teacher, admin, courseId, classId, status,
+                submissionStatus, now());
         long total = assignments.countVisible(search);
         var items = page.offset() >= total ? List.<AssignmentListItemResponse>of()
                 : assignments.selectVisible(search, page.offset(), page.size()).stream()
@@ -81,6 +83,9 @@ public class AssignmentServiceImpl implements AssignmentService {
     @Transactional(readOnly = true)
     public AssignmentOptionsResponse options(LoginUser operator) {
         boolean teacher = isTeacher(operator);
+        if (isAdmin(operator)) {
+            return new AssignmentOptionsResponse(scopes.selectAllCourses(), scopes.selectAllClasses());
+        }
         return new AssignmentOptionsResponse(scopes.selectCourses(operator.userId(), teacher),
                 scopes.selectClasses(operator.userId(), teacher));
     }
@@ -91,7 +96,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         boolean teacher = isTeacher(operator);
         Assignment assignment = requireAssignment(id, false);
         if (teacher) {
-            requireCourseOwner(assignment.getCourseId(), operator.userId());
+            requireCourseAccess(assignment.getCourseId(), operator);
         } else {
             requireStudentAccess(assignment, operator.userId());
         }
@@ -102,7 +107,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     @Transactional
     public AssignmentDetailResponse create(AssignmentSaveRequest request, LoginUser teacher) {
         requireTeacher(teacher);
-        var assignment = validateDefinition(request, teacher.userId());
+        var assignment = validateDefinition(request, teacher, isAdmin(teacher));
         try {
             if (assignments.insert(assignment) != 1 || assignment.getId() == null) {
                 throw new BusinessException(ErrorCode.INTERNAL_ERROR, "创建作业失败");
@@ -117,9 +122,10 @@ public class AssignmentServiceImpl implements AssignmentService {
     @Transactional
     public AssignmentDetailResponse update(long id, AssignmentSaveRequest request, LoginUser teacher) {
         requireTeacher(teacher);
+        boolean admin = isAdmin(teacher);
         Assignment current = requireAssignment(id, true);
-        requireCourseOwner(current.getCourseId(), teacher.userId());
-        var updated = validateDefinition(request, teacher.userId());
+        requireCourseAccess(current.getCourseId(), teacher);
+        var updated = validateDefinition(request, teacher, admin);
         if ((!current.getCourseId().equals(updated.getCourseId()) || !current.getClassId().equals(updated.getClassId()))
                 && submissions.hasAny(id)) {
             throw new BusinessException(ErrorCode.CONFLICT, "已有学生提交，不能更换课程或班级");
@@ -159,7 +165,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     public PageResponse<AssignmentRosterItemResponse> roster(long id, PageQuery page, LoginUser teacher) {
         requireTeacher(teacher);
         Assignment assignment = requireAssignment(id, false);
-        requireCourseOwner(assignment.getCourseId(), teacher.userId());
+        requireCourseAccess(assignment.getCourseId(), teacher);
         long total = submissions.countRoster(id, assignment.getClassId());
         var items = page.offset() >= total ? List.<AssignmentRosterItemResponse>of()
                 : submissions.selectRoster(id, assignment.getClassId(), page.offset(), page.size());
@@ -173,7 +179,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         requireTeacher(teacher);
         requirePositive(studentId, "学生");
         Assignment assignment = requireAssignment(id, true);
-        requireCourseOwner(assignment.getCourseId(), teacher.userId());
+        requireCourseAccess(assignment.getCourseId(), teacher);
         if (submissions.find(id, studentId) == null) {
             throw new BusinessException(ErrorCode.CONFLICT, "学生尚未提交，不允许打分");
         }
@@ -187,7 +193,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         return submissionOf(submissions.find(id, studentId));
     }
 
-    private Assignment validateDefinition(AssignmentSaveRequest request, long teacherId) {
+    private Assignment validateDefinition(AssignmentSaveRequest request, LoginUser operator, boolean admin) {
         requirePositive(request.courseId(), "课程");
         requirePositive(request.classId(), "班级");
         String title = requiredText(request.title(), 100, "作业标题");
@@ -201,14 +207,21 @@ public class AssignmentServiceImpl implements AssignmentService {
         if (start.getYear() < 1000 || deadline.getYear() > 9999) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "作业时间超出可保存范围");
         }
-        checkCourseOwner(scopes.lockCourseOwner(request.courseId()), teacherId);
+        Long ownerId = scopes.lockCourseOwner(request.courseId());
+        if (ownerId == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "课程不存在");
+        }
+        if (!admin) {
+            checkCourseOwner(ownerId, operator.userId());
+        }
         if (!scopes.classExists(request.classId())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "班级不存在");
         }
         if (scopes.lockCourseClass(request.courseId(), request.classId()) == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "所选班级未关联到该课程");
         }
-        return new Assignment(request.courseId(), request.classId(), title, requirement, start, deadline, teacherId);
+        // 作业归属课程负责人；管理员代管教师课程时，作业仍由该教师继续管理。
+        return new Assignment(request.courseId(), request.classId(), title, requirement, start, deadline, ownerId);
     }
 
     private Assignment requireAssignment(long id, boolean lock) {
@@ -220,8 +233,14 @@ public class AssignmentServiceImpl implements AssignmentService {
         return assignment;
     }
 
-    private void requireCourseOwner(long courseId, long teacherId) {
-        checkCourseOwner(scopes.findCourseOwner(courseId), teacherId);
+    private void requireCourseAccess(long courseId, LoginUser operator) {
+        Long owner = scopes.findCourseOwner(courseId);
+        if (owner == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "课程不存在");
+        }
+        if (!isAdmin(operator)) {
+            checkCourseOwner(owner, operator.userId());
+        }
     }
 
     private void checkCourseOwner(Long owner, long teacherId) {
@@ -243,18 +262,22 @@ public class AssignmentServiceImpl implements AssignmentService {
         if (operator == null || operator.userId() == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-        if ("TEACHER".equals(operator.role())) {
+        if ("TEACHER".equals(operator.role()) || "ADMIN".equals(operator.role())) {
             return true;
         }
         if ("STUDENT".equals(operator.role())) {
             return false;
         }
-        throw new BusinessException(ErrorCode.FORBIDDEN, "仅教师和学生可访问作业管理");
+        throw new BusinessException(ErrorCode.FORBIDDEN, "仅教师、学生和管理员可访问作业管理");
+    }
+
+    private boolean isAdmin(LoginUser operator) {
+        return operator != null && "ADMIN".equals(operator.role());
     }
 
     private void requireTeacher(LoginUser operator) {
         if (!isTeacher(operator)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "仅授课教师可管理或批改作业");
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅教师或管理员可管理或批改作业");
         }
     }
 

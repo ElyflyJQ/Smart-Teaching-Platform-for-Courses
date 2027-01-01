@@ -38,6 +38,7 @@ class AssignmentServiceImplTest {
     private static final LoginUser OTHER = new LoginUser(8L, "teacher_b", "TEACHER");
     private static final LoginUser STUDENT = new LoginUser(21L, "student_a", "STUDENT");
     private static final LoginUser OUTSIDE = new LoginUser(22L, "outside", "STUDENT");
+    private static final LoginUser ADMIN = new LoginUser(1L, "admin", "ADMIN");
 
     private Assignment assignment = sample(NOW.minusHours(1), NOW.plusHours(1));
     private final Map<Long, AssignmentSubmission> attempts = new HashMap<>();
@@ -108,6 +109,21 @@ class AssignmentServiceImplTest {
         assertEquals(ErrorCode.FORBIDDEN, assertThrows(BusinessException.class,
                 () -> service.grade(101, 21, grade("60"), STUDENT)).getErrorCode());
         assertTrue(attempts.isEmpty());
+    }
+
+    @Test
+    void adminCanManageAnyTeachersAssignmentAndCreationKeepsCourseOwner() {
+        assertEquals("作业", service.detail(101, ADMIN).assignment().title());
+        service.submit(101, new AssignmentSubmitRequest("正文"), STUDENT);
+        var graded = service.grade(101, 21, grade("80"), ADMIN);
+
+        assertEquals(80, graded.score());
+        assertEquals(ADMIN.userId(), graded.gradedBy());
+        assertEquals(1, gradesWritten);
+        var created = service.create(valid(11, 31), ADMIN);
+        assertEquals("作业", created.assignment().title());
+        assertEquals(TEACHER.userId(), assignment.getCreatedBy());
+        assertEquals(1, definitionsWritten);
     }
 
     @Test

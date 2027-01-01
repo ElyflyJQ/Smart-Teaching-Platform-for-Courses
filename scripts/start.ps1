@@ -58,6 +58,21 @@ if (-not (Test-Path -LiteralPath $jar)) {
 
 $port = if ($env:SERVER_PORT) { $env:SERVER_PORT } else { '8081' }
 $profile = if ($env:SPRING_PROFILES_ACTIVE) { $env:SPRING_PROFILES_ACTIVE } else { 'shell' }
+
+# Friendly check before Spring Boot starts: avoid a long stack trace when the app is already running.
+$probe = New-Object System.Net.Sockets.TcpClient
+try {
+    $pending = $probe.BeginConnect('127.0.0.1', [int]$port, $null, $null)
+    if ($pending.AsyncWaitHandle.WaitOne(300, $false) -and $probe.Connected) {
+        Write-Host "[start] Port $port is already in use. If this project is already running, open http://localhost:$port instead. To restart, stop the old Java process first." -ForegroundColor Yellow
+        exit 1
+    }
+} catch {
+    # No listener on 127.0.0.1: continue and let Spring Boot bind the port.
+} finally {
+    $probe.Close()
+}
+
 Write-Host "[start] profile=$profile port=$port jar=$jar" -ForegroundColor Cyan
 Write-Host "[start] Open http://localhost:$port after startup. Press Ctrl+C to stop."
 
@@ -68,4 +83,3 @@ try {
 } finally {
     Pop-Location
 }
-

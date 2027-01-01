@@ -124,15 +124,15 @@ onMounted(loadCourses)
   <section class="course-page" aria-labelledby="course-heading">
     <header class="course-heading">
       <div>
-        <p class="eyebrow">教师工作台</p>
-        <h2 id="course-heading">我的课程</h2>
-        <p class="description">查看你负责的课程，按名称搜索并查看课程状态。</p>
+        <p class="eyebrow">课程工作台</p>
+        <h2 id="course-heading">课程管理</h2>
+        <p class="description">教师查看本人负责的课程，管理员可查看全部课程。</p>
       </div>
       <ElButton type="primary" :disabled="loading || pendingId !== null" @click="openDraftDialog()">新建课程</ElButton>
     </header>
 
     <div class="course-panel">
-      <form class="course-filters" role="search" aria-label="搜索我的课程" @submit.prevent="search">
+      <form class="course-filters" role="search" aria-label="搜索课程" @submit.prevent="search">
         <div class="filter-field">
           <label for="course-keyword">课程名称</label>
           <ElInput

@@ -5,6 +5,7 @@ import com.courseplatform.common.exception.ErrorCode;
 import com.courseplatform.module.assignment.api.AssignmentLearningContext;
 import com.courseplatform.module.assignment.api.AssignmentLearningQueryFacade;
 import com.courseplatform.module.course.api.CourseQueryFacade;
+import com.courseplatform.security.LoginUser;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
@@ -20,9 +21,13 @@ class AiLearningContextResolver {
         this.courses = courses;
     }
 
-    Context resolve(Long courseId, Long assignmentId, long studentId) {
+    Context resolve(Long courseId, Long assignmentId, LoginUser operator) {
+        boolean student = "STUDENT".equals(operator.role());
+        long userId = operator.userId();
         if (assignmentId != null) {
-            var assignment = assignments.requireVisibleForStudent(assignmentId, studentId);
+            var assignment = student
+                    ? assignments.requireVisibleForStudent(assignmentId, userId)
+                    : assignments.requireVisibleForStaff(assignmentId, userId, operator.role());
             if (courseId != null && !courseId.equals(assignment.courseId())) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "作业不属于关联课程");
             }
@@ -30,7 +35,9 @@ class AiLearningContextResolver {
             return new Context(assignment.courseId(), assignment, null);
         }
         if (courseId != null) {
-            var course = courses.requireVisibleForStudent(courseId, studentId);
+            var course = student
+                    ? courses.requireVisibleForStudent(courseId, userId)
+                    : courses.requireVisibleForStaff(courseId, userId, operator.role());
             return new Context(course.id(), null, course.name());
         }
         return new Context(null, null, null);

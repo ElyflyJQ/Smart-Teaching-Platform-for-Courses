@@ -3,7 +3,7 @@
  *
  * 作用：
  * 1. 作为侧边导航、仪表盘卡片和占位页的统一元数据来源；
- * 2. status=ready 表示 A 线已接入真实业务，shell 表示仍为待实现外壳；
+ * 2. status=ready 表示已接入真实业务，shell 表示仍为待实现外壳（当前仅 D 的知识图谱/实验）；
  * 3. allowedRoles 用于隐藏当前角色没有权限的导航入口（后端仍会独立校验）。
  */
 import type { Role } from '@/api/auth'
@@ -57,7 +57,8 @@ export const moduleCatalog: ModuleCard[] = [
     owner: 'B',
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/course',
-    status: 'shell',
+    status: 'ready',
+    allowedRoles: ['TEACHER', 'ADMIN'],
     summary: '维护课程信息、富文本介绍、课程状态与关联班级。',
     scope: [
       '课程列表搜索、删除、课程状态管理',
@@ -72,7 +73,7 @@ export const moduleCatalog: ModuleCard[] = [
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/assignment',
     status: 'ready',
-    allowedRoles: ['TEACHER', 'STUDENT'],
+    allowedRoles: ['TEACHER', 'STUDENT', 'ADMIN'],
     summary: '教师发布与批改作业，学生提交作业并查看反馈。',
     scope: [
       '作业列表按课程、班级、提交状态筛选',
@@ -87,7 +88,7 @@ export const moduleCatalog: ModuleCard[] = [
     ownerLabel: 'B · 教学与 AI',
     path: '/modules/ai',
     status: 'ready',
-    allowedRoles: ['STUDENT'],
+    allowedRoles: ['STUDENT', 'TEACHER', 'ADMIN'],
     summary: '会话、历史与菜单，根据作业题目生成 AI 解析。',
     scope: [
       'AI 会话页、会话历史、会话菜单',
@@ -102,7 +103,7 @@ export const moduleCatalog: ModuleCard[] = [
     ownerLabel: 'C · 测评',
     path: '/modules/question',
     status: 'ready',
-    allowedRoles: ['TEACHER'],
+    allowedRoles: ['TEACHER', 'ADMIN'],
     summary: '按课程维护题型和题库，录入题目并支持批量改难度、移动和删除。',
     scope: [
       '题型列表按课程、关键词筛选，弹窗新建和编辑题型',
@@ -117,7 +118,7 @@ export const moduleCatalog: ModuleCard[] = [
     ownerLabel: 'C · 测评',
     path: '/modules/exam',
     status: 'ready',
-    allowedRoles: ['TEACHER', 'STUDENT'],
+    allowedRoles: ['TEACHER', 'STUDENT', 'ADMIN'],
     summary: '教师创建考试并组卷，学生在线作答，客观题自动判分、主观题教师批阅，出分后看结果分析。',
     scope: [
       '按课程、状态筛选考试，创建考试关联班级并选题设分值',
