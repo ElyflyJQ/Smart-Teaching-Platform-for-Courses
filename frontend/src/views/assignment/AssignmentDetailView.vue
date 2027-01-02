@@ -112,6 +112,9 @@ onMounted(load)
           <span>截止：{{ showAssignmentTime(detail.assignment.deadline) }}（北京时间）</span>
         </div>
         <h3>作业要求</h3>
+        <div v-for="chapter in detail.knowledge" :key="chapter.id">
+          {{ chapter.name }}　<ElTag v-for="point in chapter.points" :key="point.id" :title="point.description">{{ point.name }}</ElTag>
+        </div>
         <p class="assignment-text">{{ detail.requirement }}</p>
       </section>
       <AssignmentRoster v-if="teacher" :key="`${detail.assignment.id}:${detail.assignment.classId}`"

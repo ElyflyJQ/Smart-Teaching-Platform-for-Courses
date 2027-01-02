@@ -101,7 +101,7 @@ function logout() {
       <div class="sidebar-foot">
         <span class="status-light"></span>
         <div>
-          <strong>v0.3.0 · A/B/C 线可用</strong>
+          <strong>课程教学 · 知识图谱与实验评测</strong>
           <small>账号班级 · 教学作业 · 题库考试</small>
         </div>
       </div>

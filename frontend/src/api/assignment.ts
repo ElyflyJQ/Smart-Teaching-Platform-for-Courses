@@ -40,6 +40,7 @@ export interface AssignmentOptions {
 }
 
 export interface AssignmentSaveRequest {
+  knowledgeIds?: number[]
   courseId: number
   classId: number
   title: string
@@ -59,6 +60,7 @@ export interface AssignmentSubmission {
 }
 
 export interface AssignmentDetail {
+  knowledge: import('@/components/knowledge/KnowledgeSelector.vue').Chapter[]
   assignment: AssignmentListItem
   requirement: string
   mySubmission: AssignmentSubmission | null

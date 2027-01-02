@@ -1,5 +1,6 @@
 package com.courseplatform.module.question.service.impl;
 
+import com.courseplatform.module.knowledge.api.KnowledgeLinks;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.courseplatform.common.api.PageQuery;
@@ -75,6 +76,23 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
     private final QuestionBankMapper questionBankMapper;
     private final QuestionMapper questionMapper;
     private final ObjectMapper objectMapper;
+    @org.springframework.beans.factory.annotation.Autowired
+    private KnowledgeLinks knowledge;
+    private Long resolveCourse(QuestionTypeRequest request,Long actor,String role) {
+        var matches=courses.listVisibleForStaff(actor,role).stream()
+                .filter(c->c.name().equals(request.courseName().trim()) &&
+                    (request.courseId()==null || c.id().equals(request.courseId()))).toList();
+        if(matches.size()!=1) throw new BusinessException(ErrorCode.BAD_REQUEST,"请选择唯一的所属课程");
+        return matches.get(0).id();
+    }
+
+    private void syncPoints(QuestionType type,Long id,QuestionRequest request) {
+        if(request.knowledgeIds()==null) return;
+        if(type.getCourseId()==null && !request.knowledgeIds().isEmpty())
+            throw new BusinessException(ErrorCode.CONFLICT,"请先编辑题型并绑定课程");
+        knowledge.replace(type.getCourseId()==null?0:type.getCourseId(),KnowledgeLinks.Kind.QUESTION,id,request.knowledgeIds());
+    }
+
     private final CourseQueryFacade courses;
 
     public QuestionServiceImpl(
@@ -135,6 +153,7 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         String name = request.name().trim();
         requireUniqueTypeName(teacherId, course, name, null);
         QuestionType type = new QuestionType();
+        type.setCourseId(resolveCourse(request,teacherId,operatorRole));
         type.setCourseName(course);
         type.setName(name);
         type.setAnswerMode(request.answerMode().name());
@@ -160,6 +179,10 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         requireUniqueTypeName(type.getCreatedBy(), course, name, typeId);
         Long bankCount = questionBankMapper.selectCount(
                 Wrappers.<QuestionBank>lambdaQuery().eq(QuestionBank::getQuestionTypeId, typeId));
+        Long courseId=resolveCourse(request,teacherId,operatorRole);
+        if(bankCount!=null && bankCount>0 && type.getCourseId()!=null && !courseId.equals(type.getCourseId()))
+            throw new BusinessException(ErrorCode.CONFLICT,"已有题库，不能更换所属课程");
+        type.setCourseId(courseId);
         if (bankCount != null && bankCount > 0 && !type.getAnswerMode().equals(request.answerMode().name())) {
             throw new BusinessException(ErrorCode.CONFLICT, "该题型下已有题库，不能修改作答方式");
         }
@@ -330,6 +353,7 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         // 题目归属所在题库的创建者；管理员代管时与题库保持同一归属。
         question.setCreatedBy(bank.getCreatedBy());
         questionMapper.insert(question);
+        syncPoints(type,question.getId(),request);
         return toQuestionResponse(questionMapper.selectById(question.getId()), bank, type);
     }
 
@@ -339,6 +363,8 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
                                            String operatorRole) {
         boolean admin = requireManager(teacherId, operatorRole);
         Question question = requireAccessibleQuestion(teacherId, questionId, admin);
+        if(!Objects.equals(question.getBankId(),request.bankId()))
+            throw new BusinessException(ErrorCode.CONFLICT,"请使用批量移动功能调整题库");
         QuestionBank bank = requireAccessibleBank(teacherId, request.bankId(), admin);
         QuestionType type = requireAccessibleType(teacherId, bank.getQuestionTypeId(), admin);
         PreparedQuestion prepared = prepareAnswer(AnswerMode.valueOf(type.getAnswerMode()), request);
@@ -351,6 +377,7 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         // 管理员把题目改到其他教师的题库时，归属随目标题库转移。
         question.setCreatedBy(bank.getCreatedBy());
         questionMapper.updateById(question);
+        syncPoints(type,question.getId(),request);
         return toQuestionResponse(questionMapper.selectById(questionId), bank, type);
     }
 
@@ -361,6 +388,7 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         requireAccessibleQuestion(teacherId, questionId, admin);
         try {
             questionMapper.deleteById(questionId);
+            knowledge.replace(0,KnowledgeLinks.Kind.QUESTION,questionId,java.util.Set.of());
         } catch (DataIntegrityViolationException ex) {
             throw new BusinessException(ErrorCode.CONFLICT, "该题目已被考试引用，不能删除");
         }
@@ -374,6 +402,7 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         try {
             for (Question question : questions) {
                 questionMapper.deleteById(question.getId());
+                knowledge.replace(0,KnowledgeLinks.Kind.QUESTION,question.getId(),java.util.Set.of());
             }
         } catch (DataIntegrityViolationException ex) {
             throw new BusinessException(ErrorCode.CONFLICT, "选中的题目中有已被考试引用的，无法删除");
@@ -395,6 +424,8 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
         for (Question question : questions) {
             QuestionBank currentBank = currentBanks.get(question.getBankId());
             QuestionType currentType = currentBank == null ? null : currentTypes.get(currentBank.getQuestionTypeId());
+            if(currentType!=null && !Objects.equals(currentType.getCourseId(),targetType.getCourseId()))
+                throw new BusinessException(ErrorCode.CONFLICT,"不能跨课程移动题目");
             if (currentType == null || !Objects.equals(currentType.getAnswerMode(), targetMode)) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "只能移动到作答方式相同的题库，请检查所选题目");
             }
@@ -586,7 +617,7 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
             questionCount = count == null ? 0 : count;
         }
         return new QuestionTypeResponse(
-                type.getId(), type.getCourseName(), type.getName(),
+                type.getId(), type.getCourseName(), type.getCourseId(), type.getName(),
                 AnswerMode.valueOf(type.getAnswerMode()), type.getDescription(),
                 banks.size(), questionCount, type.getCreatedAt(), type.getUpdatedAt()
         );
@@ -600,6 +631,7 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
                 bank.getQuestionTypeId(),
                 type == null ? null : type.getName(),
                 type == null ? null : type.getCourseName(),
+                type == null ? null : type.getCourseId(),
                 type == null ? null : AnswerMode.valueOf(type.getAnswerMode()),
                 bank.getName(),
                 bank.getDescription(),
@@ -617,6 +649,8 @@ public class QuestionServiceImpl implements QuestionService, QuestionQueryFacade
                 type == null ? null : type.getId(),
                 type == null ? null : type.getName(),
                 type == null ? null : type.getCourseName(),
+                type == null ? null : type.getCourseId(),
+                knowledge.ids(KnowledgeLinks.Kind.QUESTION,question.getId()),
                 type == null ? null : AnswerMode.valueOf(type.getAnswerMode()),
                 question.getStem(),
                 readOptions(question.getOptionsJson()),

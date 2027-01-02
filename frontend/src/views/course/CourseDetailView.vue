@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { RouterLink } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getCourseDetail, type CourseDetail } from '@/api/course'
@@ -7,6 +8,7 @@ import { getErrorMessage } from '@/api/http'
 import CourseDraftDialog from './CourseDraftDialog.vue'
 import CourseStatusTag from './CourseStatusTag.vue'
 
+const auth = useAuthStore()
 const props = defineProps<{ courseId: number | null }>()
 const loading = ref(true)
 const errorMessage = ref('')
@@ -56,6 +58,10 @@ onMounted(loadCourse)
       <div v-if="courseId !== null"><ElButton @click="loadCourse">重试</ElButton></div>
     </div>
     <template v-else-if="course">
+      <div v-if="auth.role==='TEACHER'" class="course-actions">
+        <RouterLink :to="{path: '/modules/knowledge',query:{courseId:course.id}}">课程知识图谱</RouterLink>
+        <RouterLink :to="{path:'/modules/experiment',query:{courseId:course.id}}">实验与评测</RouterLink>
+      </div>
       <section class="panel">
         <h3>课程信息</h3>
         <dl>

@@ -15,12 +15,15 @@ import {
   type QuestionBankItem,
   type QuestionItem,
 } from '@/api/question'
-import { getErrorMessage } from '@/api/http'
+import KnowledgeTags from '@/components/knowledge/KnowledgeTags.vue'
+import type { Chapter } from '@/components/knowledge/KnowledgeSelector.vue'
+import { api, getErrorMessage } from '@/api/http'
 import { formatDateTime } from '@/utils/format'
 
 const route = useRoute()
 const bankId = computed(() => Number(route.params.bankId))
 const bank = ref<QuestionBankItem | null>(null)
+const chapters = ref<Chapter[]>([])
 const questions = ref<QuestionItem[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -36,8 +39,11 @@ function optionText(item: QuestionItem): string {
 
 async function loadBank() {
   try {
+    chapters.value=[]
     const banks = await listBankOptions()
     bank.value = banks.find((item) => item.id === bankId.value) ?? null
+    const id=bank.value?.courseId
+    if(id) chapters.value = await api.get<Chapter[]>("/knowledge",{courseId:id})
   } catch {
     // 题库信息加载失败时仍展示题目列表。
   }
@@ -160,6 +166,7 @@ watch(bankId, refresh)
           <tr v-for="item in questions" :key="item.id">
             <td class="stem">
               <strong>{{ item.stem }}</strong>
+              <KnowledgeTags :ids="item.knowledgeIds" :chapters="chapters" />
               <small v-if="item.options.length">{{ optionText(item) }}</small>
             </td>
             <td><ElTag size="small" :type="item.difficulty === 'HARD' ? 'danger' : item.difficulty === 'MEDIUM' ? 'warning' : 'success'" effect="plain">{{ difficultyLabels[item.difficulty] }}</ElTag></td>

@@ -131,8 +131,9 @@ export const moduleCatalog: ModuleCard[] = [
     title: '课程知识图谱',
     owner: 'D',
     ownerLabel: 'D · 图谱与实验',
+    allowedRoles: ['TEACHER','STUDENT'],
     path: '/modules/knowledge',
-    status: 'shell',
+    status: 'ready',
     summary: '按章维护知识点，并在作业、题目、实验中建立关联。',
     scope: [
       '按章显示知识点、章节/知识点编辑、详情和搜索',
@@ -145,8 +146,9 @@ export const moduleCatalog: ModuleCard[] = [
     title: '实验与在线评测',
     owner: 'D',
     ownerLabel: 'D · 图谱与实验',
+    allowedRoles: ['TEACHER','STUDENT'],
     path: '/modules/experiment',
-    status: 'shell',
+    status: 'ready',
     summary: '实验创建、学生代码输入、本地执行与评测结果展示。',
     scope: [
       '实验列表、创建、详情',

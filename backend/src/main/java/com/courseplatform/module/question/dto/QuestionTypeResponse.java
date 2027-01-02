@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 public record QuestionTypeResponse(
         Long id,
         String courseName,
+        Long courseId,
         String name,
         AnswerMode answerMode,
         String description,

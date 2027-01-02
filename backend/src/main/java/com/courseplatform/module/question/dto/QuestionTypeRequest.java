@@ -17,6 +17,7 @@ public record QuestionTypeRequest(
         @NotBlank(message = "请输入课程名称")
         @Size(max = 100, message = "课程名称长度不能超过100位")
         String courseName,
+        Long courseId,
 
         @NotBlank(message = "请输入题型名称")
         @Size(max = 50, message = "题型名称长度不能超过50位")

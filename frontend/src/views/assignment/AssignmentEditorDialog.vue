@@ -17,6 +17,20 @@ const options = ref<AssignmentOptions | null>(null)
 const title = ref('')
 const requirement = ref('')
 const courseId = ref<number | null>(null)
+import KnowledgeSelector, { type Chapter } from '@/components/knowledge/KnowledgeSelector.vue'
+import { api as knowledgeApi } from '@/api/http'
+import { watch as watchCourse } from 'vue'
+import { ElMessage as knowledgeMessage } from 'element-plus'
+const knowledgeIds = ref<number[]>([])
+const chapters = ref<Chapter[]>([])
+watchCourse(courseId, async id => {
+  chapters.value = []
+  if (!id) return
+  try {
+    const result = await knowledgeApi.get<Chapter[]>('/knowledge',{courseId:id})
+    if (id===courseId.value) chapters.value = result
+  } catch { knowledgeMessage.error('加载课程知识点失败，请刷新') }
+})
 const classId = ref<number | null>(null)
 const startAt = ref('')
 const deadline = ref('')
@@ -35,6 +49,7 @@ async function load() {
     if (existing) {
       const item = existing.assignment
       courseId.value = item.courseId
+      knowledgeIds.value = existing.knowledge.flatMap(c=>c.points.map(p=>p.id))
       classId.value = item.classId
       title.value = item.title
       requirement.value = existing.requirement
@@ -68,7 +83,7 @@ async function save() {
   }
 
   const payload: AssignmentSaveRequest = {
-    courseId: courseId.value, classId: classId.value, title: name, requirement: instructions,
+    knowledgeIds: knowledgeIds.value, courseId: courseId.value, classId: classId.value, title: name, requirement: instructions,
     startAt: startAt.value, deadline: deadline.value,
   }
   saving.value = true
@@ -99,7 +114,7 @@ onMounted(load)
       <div class="assignment-field">
         <label for="assignment-edit-course">课程（必选）</label>
         <ElSelect id="assignment-edit-course" v-model="courseId" filterable placeholder="选择课程"
-          :disabled="saving || hasSubmissions" @change="classId = null">
+          :disabled="saving || hasSubmissions" @change="classId = null; knowledgeIds = []">
           <ElOption v-for="item in options?.courses" :key="item.id" :label="item.name" :value="item.id" />
         </ElSelect>
       </div>
@@ -112,6 +127,10 @@ onMounted(load)
         </ElSelect>
         <span v-if="courseId && !classOptions.length" class="assignment-muted">该课程暂无可选班级，请先在课程管理中关联班级。</span>
         <span v-else-if="hasSubmissions" class="assignment-muted">已有提交，不可更换课程或班级。</span>
+      </div>
+      <div class="assignment-field">
+        <span>关联知识点</span>
+        <KnowledgeSelector v-model="knowledgeIds" :chapters="chapters" />
       </div>
       <div class="assignment-field">
         <label for="assignment-edit-title">作业标题（必填）</label>

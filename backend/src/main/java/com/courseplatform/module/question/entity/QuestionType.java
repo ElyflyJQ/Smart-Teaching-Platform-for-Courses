@@ -17,6 +17,9 @@ public class QuestionType {
 
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
+    private Long courseId;
+    public Long getCourseId() { return courseId; }
+    public void setCourseId(Long id) { courseId=id; }
     private String courseName;
     private String name;
     private String answerMode;

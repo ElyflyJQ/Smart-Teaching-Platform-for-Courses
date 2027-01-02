@@ -16,6 +16,8 @@ public record QuestionResponse(
         Long typeId,
         String typeName,
         String courseName,
+        Long courseId,
+        java.util.List<Long> knowledgeIds,
         AnswerMode answerMode,
         String stem,
         List<QuestionOption> options,

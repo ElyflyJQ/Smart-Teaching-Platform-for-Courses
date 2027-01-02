@@ -27,6 +27,21 @@ const isChoice = computed(() => answerMode.value === 'SINGLE_CHOICE' || answerMo
 const banks = ref<QuestionBankItem[]>([])
 const bankId = ref<number | null>(null)
 const answerMode = ref<AnswerMode | null>(null)
+const courseId = ref<number>()
+import KnowledgeSelector, { type Chapter } from '@/components/knowledge/KnowledgeSelector.vue'
+import { api as knowledgeApi } from '@/api/http'
+import { watch as watchCourse } from 'vue'
+import { ElMessage as knowledgeMessage } from 'element-plus'
+const knowledgeIds = ref<number[]>([])
+const chapters = ref<Chapter[]>([])
+watchCourse(courseId, async id => {
+  chapters.value = []
+  if (!id) return
+  try {
+    const result = await knowledgeApi.get<Chapter[]>('/knowledge',{courseId:id})
+    if (id===courseId.value) chapters.value = result
+  } catch { knowledgeMessage.error('加载课程知识点失败，请刷新') }
+})
 const editBankText = ref('')
 const loading = ref(false)
 const saving = ref(false)
@@ -103,6 +118,8 @@ function normalizeTrueFalse(value: string): string {
 
 function onBankChange(id: number) {
   const selected = banks.value.find((item) => item.id === id)
+  courseId.value = selected?.courseId
+  knowledgeIds.value = []
   answerMode.value = selected?.answerMode ?? null
   singleAnswer.value = ''
   multipleAnswer.value = []
@@ -124,6 +141,8 @@ async function loadQuestion(id: number) {
   try {
     const question = await getQuestion(id)
     bankId.value = question.bankId
+    courseId.value = question.courseId
+    knowledgeIds.value = question.knowledgeIds
     answerMode.value = question.answerMode
     editBankText.value = `${question.courseName} · ${question.typeName} · ${question.bankName}`
     form.stem = question.stem
@@ -195,7 +214,7 @@ async function submitForm() {
   saving.value = true
   try {
     const payload = {
-      bankId: bankId.value,
+      bankId: bankId.value, knowledgeIds: knowledgeIds.value,
       stem,
       options: optionPayload,
       answer,
@@ -267,6 +286,11 @@ onMounted(async () => {
           </template>
         </label>
 
+        <label class="field">
+          <span>关联知识点</span>
+          <KnowledgeSelector v-if="courseId" v-model="knowledgeIds" :chapters="chapters" />
+          <small v-else>请选择已绑定课程的题库</small>
+        </label>
         <label class="field">
           <span>题干 <i>*</i></span>
           <ElInput v-model="form.stem" type="textarea" :rows="3" maxlength="1000" show-word-limit placeholder="输入题目内容" />

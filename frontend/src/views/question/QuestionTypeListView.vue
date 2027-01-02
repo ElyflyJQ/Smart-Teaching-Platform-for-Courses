@@ -19,6 +19,9 @@ import {
 import { getErrorMessage } from '@/api/http'
 
 const types = ref<QuestionTypeItem[]>([])
+import { api } from '@/api/http'
+const courseOptions = ref<{id:number;name:string}[]>([])
+const selectedCourse = ref<number>()
 const courses = ref<string[]>([])
 const loading = ref(false)
 const dialogVisible = ref(false)
@@ -46,6 +49,7 @@ async function loadTypes() {
 async function loadCourses() {
   try {
     courses.value = await listCourses()
+    courseOptions.value = await api.get('/knowledge/courses')
   } catch {
     // 课程下拉加载失败不影响题型列表展示。
   }
@@ -59,7 +63,7 @@ function resetFilters() {
 
 function openCreate() {
   editingId.value = null
-  form.courseName = filters.courseName || ''
+  selectedCourse.value = courseOptions.value.find(c=>c.name===filters.courseName)?.id
   form.name = ''
   form.answerMode = 'SINGLE_CHOICE'
   form.description = ''
@@ -68,7 +72,7 @@ function openCreate() {
 
 function openEdit(item: QuestionTypeItem) {
   editingId.value = item.id
-  form.courseName = item.courseName
+  selectedCourse.value = item.courseId
   form.name = item.name
   form.answerMode = item.answerMode
   form.description = item.description ?? ''
@@ -76,7 +80,7 @@ function openEdit(item: QuestionTypeItem) {
 }
 
 async function submitForm() {
-  const courseName = form.courseName.trim()
+  const courseName = courseOptions.value.find(c=>c.id===selectedCourse.value)?.name
   const name = form.name.trim()
   if (!courseName) {
     ElMessage.warning('请输入或选择课程名称')
@@ -89,7 +93,7 @@ async function submitForm() {
   saving.value = true
   try {
     const payload = {
-      courseName,
+      courseName, courseId:selectedCourse.value,
       name,
       answerMode: form.answerMode,
       description: form.description.trim() || null,
@@ -193,12 +197,12 @@ onMounted(async () => {
         <label class="field">
           <span>课程名称 <i>*</i></span>
           <ElSelect
-            v-model="form.courseName"
+            v-model="selectedCourse"
             filterable
             placeholder="选择课程"
             style="width: 100%"
           >
-            <ElOption v-for="course in courses" :key="course" :label="course" :value="course" />
+            <ElOption v-for="course in courseOptions" :key="course.id" :label="course.name+' · #'+course.id" :value="course.id" />
           </ElSelect>
           <small>课程名称来自课程管理模块；教师只能选择本人负责的课程，管理员可选择全部课程。</small>
         </label>

@@ -1,5 +1,6 @@
 package com.courseplatform.module.assignment.service;
 
+import com.courseplatform.module.knowledge.api.KnowledgeLinks;
 import com.courseplatform.common.api.PageQuery;
 import com.courseplatform.common.api.PageResponse;
 import com.courseplatform.common.exception.BusinessException;
@@ -41,6 +42,8 @@ public class AssignmentServiceImpl implements AssignmentService {
     private final AssignmentMapper assignments;
     private final AssignmentSubmissionMapper submissions;
     private final AssignmentScopeMapper scopes;
+    @org.springframework.beans.factory.annotation.Autowired
+    private KnowledgeLinks knowledge;
     private final Clock clock;
 
     @Autowired
@@ -115,6 +118,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         } catch (DataIntegrityViolationException ex) {
             throw new BusinessException(ErrorCode.CONFLICT, "课程或班级已变化，请刷新并重试");
         }
+        if (request.knowledgeIds()!=null) knowledge.replace(assignment.getCourseId(),KnowledgeLinks.Kind.ASSIGNMENT,assignment.getId(),request.knowledgeIds());
         return detailOf(assignment, null);
     }
 
@@ -136,6 +140,9 @@ public class AssignmentServiceImpl implements AssignmentService {
         } catch (DataIntegrityViolationException ex) {
             throw new BusinessException(ErrorCode.CONFLICT, "课程或班级已变化，请刷新并重试");
         }
+        if (request.knowledgeIds()!=null || !current.getCourseId().equals(updated.getCourseId()))
+            knowledge.replace(updated.getCourseId(),KnowledgeLinks.Kind.ASSIGNMENT,id,
+                    request.knowledgeIds()==null ? java.util.Set.of() : request.knowledgeIds());
         return detailOf(updated, null);
     }
 
@@ -315,7 +322,8 @@ public class AssignmentServiceImpl implements AssignmentService {
     private AssignmentDetailResponse detailOf(Assignment assignment, Long studentId) {
         AssignmentSummaryRow row = assignments.selectSummary(assignment.getId(), studentId);
         AssignmentSubmission mine = studentId == null ? null : submissions.find(assignment.getId(), studentId);
-        return new AssignmentDetailResponse(summary(row, now()), assignment.getRequirement(), submissionOf(mine));
+        return new AssignmentDetailResponse(summary(row, now()), assignment.getRequirement(), submissionOf(mine),
+                knowledge==null ? java.util.List.of() : knowledge.tree(KnowledgeLinks.Kind.ASSIGNMENT,assignment.getId()));
     }
 
     private AssignmentSubmissionResponse submissionOf(AssignmentSubmission submission) {

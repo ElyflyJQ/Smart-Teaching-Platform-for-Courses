@@ -41,6 +41,7 @@ public record QuestionRequest(
         String analysis,
 
         @NotNull(message = "请选择难度")
-        Difficulty difficulty
+        Difficulty difficulty,
+        @Size(max=100) java.util.Set<@NotNull Long> knowledgeIds
 ) {
 }

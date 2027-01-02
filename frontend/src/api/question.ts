@@ -37,6 +37,7 @@ export interface QuestionOption {
 
 export interface QuestionTypeItem {
   id: number
+  courseId?: number
   courseName: string
   name: string
   answerMode: AnswerMode
@@ -48,6 +49,7 @@ export interface QuestionTypeItem {
 }
 
 export interface QuestionTypePayload {
+  courseId?: number
   courseName: string
   name: string
   answerMode: AnswerMode
@@ -58,6 +60,7 @@ export interface QuestionBankItem {
   id: number
   typeId: number
   typeName: string
+  courseId?: number
   courseName: string
   answerMode: AnswerMode
   name: string
@@ -73,11 +76,13 @@ export interface QuestionBankPayload {
 }
 
 export interface QuestionItem {
+  knowledgeIds: number[]
   id: number
   bankId: number
   bankName: string
   typeId: number
   typeName: string
+  courseId?: number
   courseName: string
   answerMode: AnswerMode
   stem: string

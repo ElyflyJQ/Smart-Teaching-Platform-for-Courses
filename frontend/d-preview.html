@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知识图谱 · 本地预览</title>
+<div id="app"></div>
+<script type="module">
+import { createApp } from 'vue'
+import ElementPlus from 'element-plus'
+import 'element-plus/dist/index.css'
+import './src/styles/global.css'
+import Preview from './src/views/knowledge/KnowledgeGraphShellView.vue'
+createApp(Preview).use(ElementPlus).mount('#app')
+</script>
+</html>

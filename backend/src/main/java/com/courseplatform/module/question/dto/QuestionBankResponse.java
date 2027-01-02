@@ -14,6 +14,7 @@ public record QuestionBankResponse(
         Long typeId,
         String typeName,
         String courseName,
+        Long courseId,
         AnswerMode answerMode,
         String name,
         String description,

@@ -1,6 +1,6 @@
 <!--
   作用：登录后的工作台。
-  展示项目进度与角色可见模块；A/B/C 已接入真实业务，仅 D 的知识图谱与实验仍为外壳。
+  展示项目进度与角色可见模块；A/B/C 已接入真实业务，D 已接入图谱与实验。
 -->
 <script setup lang="ts">
 import { computed } from 'vue'
@@ -19,11 +19,11 @@ const visibleModules = computed(() =>
     <article class="hero">
       <div class="hero-copy">
         <p class="eyebrow">ONE REPOSITORY · FOUR OWNERS · ONE MACHINE</p>
-        <h2>账号、教学与测评，<br />已经从外壳走到真实业务。</h2>
+        <h2>课程智慧教学平台</h2>
         <p class="hero-text">
           {{ auth.displayName }}，欢迎回来。当前身份：{{ roleLabels[auth.role] }}。
           A 线已完成账号与班级，B 线已完成课程、作业与 AI 助教，C 线已完成题库与考试；
-          D 线的知识图谱与实验评测仍待实现。不同模块会按角色显示。
+          D 线已接入图谱与实验评测。不同模块会按角色显示。
         </p>
       </div>
       <div class="hero-art" aria-hidden="true">
@@ -41,7 +41,7 @@ const visibleModules = computed(() =>
       <div class="fact"><strong>09</strong><span>业务功能方向<br />同一课程平台</span></div>
       <div class="fact"><strong>04</strong><span>纵向负责人<br />全栈交付</span></div>
       <div class="fact accent"><strong>07</strong><span>A/B/C 线已落地<br />账号 · 教学 · 测评</span></div>
-      <div class="fact"><strong>02</strong><span>D 线仍为外壳<br />知识图谱 · 实验评测</span></div>
+      <div class="fact"><strong>02</strong><span>D 线已接入<br />知识图谱 · 实验评测</span></div>
     </div>
 
     <div class="section-heading">
@@ -81,7 +81,7 @@ const visibleModules = computed(() =>
       <div>
         <span class="principle-index">03</span>
         <h3>不引入额外运行前提</h3>
-        <p>不使用 Docker、微服务、Redis 或 Nginx；Vue 构建产物打入 jar，演示只需本机 MySQL。</p>
+        <p>使用本机 MySQL。自编 C++ 评测需启用 Docker 和 GCC 14 镜像。</p>
       </div>
     </div>
   </section>
